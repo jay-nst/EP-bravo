@@ -1,0 +1,196 @@
+// src/components/pulse/PulseMap.tsx
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import type mapboxgl from 'mapbox-gl';
+import { Spinner } from '@naraspace-technology/nds/components';
+import { usePulse } from './PulseContext';
+import { addPulseLayers, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJSON, SRC_ANALYSIS, SRC_ANALYSIS_IMAGE, SRC_ITEMS, SRC_SCENES } from '@/lib/pulse/map-layers';
+import { startRingPulse } from '@/lib/pulse/pulse-animation';
+import { PULSE_LAYERS, setLayerVisible } from '@/lib/pulse/layers';
+import { cornersFromPlacement, imageBoxesToGeo } from '@/lib/pulse/geo';
+import CompareOverlay from './CompareOverlay';
+
+const EarthMap = dynamic(() => import('@/components/map/EarthMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full w-full items-center justify-center bg-bg-tertiary">
+      <Spinner aria-label="지도 로딩 중" />
+    </div>
+  ),
+});
+
+const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+const IDLE_RESUME_MS = 45_000;
+
+export default function PulseMap() {
+  const { state, dispatch, items, palette } = usePulse();
+  // 상황판은 테마와 상관없이 어두운 지구본 (설계)
+  const mapStyleId = 'dark' as const;
+  const mapRef = useRef<mapboxgl.Map | null>(null);
+  const [map, setMap] = useState<mapboxgl.Map | null>(null);
+  const [styleSeq, setStyleSeq] = useState(0);
+  const handlersBound = useRef(false);
+  const stateRef = useRef(state);
+  const paletteRef = useRef(palette);
+  useEffect(() => {
+    stateRef.current = state;
+    paletteRef.current = palette;
+  });
+  const lastInteraction = useRef(0);
+  useEffect(() => { lastInteraction.current = Date.now(); }, []);
+  const loadedLayerData = useRef<Set<string>>(new Set());
+
+  // 스타일 전환 때마다 다시 불린다 — 모든 add 는 멱등
+  const onMapReady = useCallback((m: mapboxgl.Map) => {
+    mapRef.current = m;
+    m.setFog({ color: 'rgb(12,14,20)', 'high-color': 'rgb(30,40,70)', 'horizon-blend': 0.06, 'space-color': 'rgb(6,7,10)', 'star-intensity': 0.35 });
+    for (const def of PULSE_LAYERS) def.add(m, undefined);
+    addPulseLayers(m, paletteRef.current);
+    loadedLayerData.current.clear();
+    setMap(m);
+    setStyleSeq((n) => n + 1);
+
+    if (handlersBound.current) return;
+    handlersBound.current = true;
+    m.on('click', LYR.points, (e) => {
+      const id = e.features?.[0]?.properties?.id as string | undefined;
+      if (!id) return;
+      const f = e.features![0].geometry as GeoJSON.Point;
+      dispatch({ type: 'focus', lng: f.coordinates[0], lat: f.coordinates[1], zoom: Math.max(m.getZoom(), 5), itemId: id });
+    });
+    m.on('click', LYR.clusters, (e) => {
+      const f = e.features?.[0];
+      if (!f) return;
+      const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates;
+      dispatch({ type: 'focus', lng, lat, zoom: m.getZoom() + 2 });
+    });
+    m.on('mouseenter', LYR.points, (e) => {
+      m.getCanvas().style.cursor = 'pointer';
+      dispatch({ type: 'hover', id: (e.features?.[0]?.properties?.id as string) ?? null });
+    });
+    m.on('mouseleave', LYR.points, () => {
+      m.getCanvas().style.cursor = '';
+      dispatch({ type: 'hover', id: null });
+    });
+    const touch = () => {
+      lastInteraction.current = Date.now();
+      if (stateRef.current.spinning) dispatch({ type: 'setSpinning', spinning: false });
+    };
+    m.on('mousedown', touch);
+    m.on('touchstart', touch);
+    m.on('wheel', touch);
+  }, [dispatch]);
+
+  // 항목 데이터
+  useEffect(() => {
+    if (map) setGeoJSON(map, SRC_ITEMS, itemsToGeoJSON(items, palette));
+  }, [map, items, palette, styleSeq]);
+
+  // 팔레트 전환
+  useEffect(() => { if (map) repaint(map, palette); }, [map, palette]);
+
+  // 물결
+  useEffect(() => (map ? startRingPulse(map) : undefined), [map, styleSeq]);
+
+  // 선택·호버 강조
+  useEffect(() => {
+    if (!map || !map.getLayer(LYR.selected)) return;
+    map.setFilter(LYR.selected, ['==', ['get', 'id'], state.selectedId ?? state.hoveredId ?? '']);
+  }, [map, state.selectedId, state.hoveredId, styleSeq]);
+
+  // 레이어 켜기·끄기 (한국 레이어는 처음 켤 때 데이터를 받는다)
+  useEffect(() => {
+    if (!map) return;
+    for (const def of PULSE_LAYERS) {
+      const on = state.activeLayers.includes(def.id);
+      setLayerVisible(map, def, on);
+      if (on && def.dataUrl && !loadedLayerData.current.has(def.id)) {
+        loadedLayerData.current.add(def.id);
+        fetch(def.dataUrl)
+          .then((r) => (r.ok ? r.json() : EMPTY))
+          .then((fc: GeoJSON.FeatureCollection) => setGeoJSON(map, `pulse-src-${def.id}`, fc))
+          .catch(() => loadedLayerData.current.delete(def.id));
+      }
+    }
+  }, [map, state.activeLayers, styleSeq]);
+
+  // 이동
+  useEffect(() => {
+    if (!map || !state.focus) return;
+    map.flyTo({ center: [state.focus.lng, state.focus.lat], zoom: state.focus.zoom, speed: 1.1, curve: 1.5, essential: true });
+  }, [map, state.focus]);
+
+  // 지구본 회전
+  useEffect(() => {
+    if (!map || !state.spinning) return;
+    let stopped = false;
+    const spin = () => {
+      if (stopped) return;
+      const c = map.getCenter();
+      // 확대된 상태에서 회전을 다시 시작하면 먼저 지구본 크기로 물러난다
+      if (map.getZoom() > 3) {
+        map.easeTo({ center: [c.lng - 4, c.lat], zoom: 1.8, duration: 2500 });
+        return;
+      }
+      map.easeTo({ center: [c.lng - 4, c.lat], duration: 1000, easing: (n) => n });
+    };
+    map.on('moveend', spin);
+    spin();
+    return () => { stopped = true; map.off('moveend', spin); };
+  }, [map, state.spinning]);
+
+  // 조작이 없으면 다시 회전
+  useEffect(() => {
+    const t = setInterval(() => {
+      const s = stateRef.current;
+      if (!s.spinning && !s.selectedId && !s.agentOpen && Date.now() - lastInteraction.current > IDLE_RESUME_MS) {
+        dispatch({ type: 'setSpinning', spinning: true });
+      }
+    }, 5_000);
+    return () => clearInterval(t);
+  }, [dispatch]);
+
+  // 영상 범위
+  useEffect(() => {
+    if (map) setGeoJSON(map, SRC_SCENES, scenesToGeoJSON(state.scenes, state.highlightedSceneId));
+  }, [map, state.scenes, state.highlightedSceneId, styleSeq]);
+
+  // 분석 결과
+  useEffect(() => {
+    if (!map) return;
+    const a = state.analysis;
+    const item = a ? items.find((i) => i.id === a.itemId) : undefined;
+    const placement = item?.compare?.placement;
+    if (map.getLayer(LYR.analysisImage)) map.removeLayer(LYR.analysisImage);
+    if (map.getSource(SRC_ANALYSIS_IMAGE)) map.removeSource(SRC_ANALYSIS_IMAGE);
+    setGeoJSON(map, SRC_ANALYSIS, EMPTY);
+    if (!item?.analysis || !placement) return;
+    const corners = cornersFromPlacement(placement);
+    if (item.analysis.boxes) setGeoJSON(map, SRC_ANALYSIS, imageBoxesToGeo(corners, item.analysis.boxes));
+    if (item.analysis.overlayUrl) {
+      map.addSource(SRC_ANALYSIS_IMAGE, { type: 'image', url: item.analysis.overlayUrl, coordinates: corners });
+      map.addLayer({ id: LYR.analysisImage, type: 'raster', source: SRC_ANALYSIS_IMAGE, paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 400 } }, LYR.analysisFill);
+    }
+  }, [map, state.analysis, items, styleSeq]);
+
+  return (
+    <div className="absolute inset-0">
+      <EarthMap
+        mapStyleId={mapStyleId}
+        initialStyle={mapStyleId}
+        hideControls
+        disableCatalogSearch
+        projection="globe"
+        center={[127, 25]}
+        zoom={1.8}
+        onMapReady={onMapReady}
+      />
+      {map && <CompareOverlay key={state.compareId ?? 'none'} map={map} styleSeq={styleSeq} />}
+      <p className="pointer-events-none absolute bottom-6 right-8 text-body-xs-regular text-text-tertiary">
+        © Mapbox © OpenStreetMap · NASA GIBS · USGS · NASA EONET
+      </p>
+    </div>
+  );
+}
