@@ -46,7 +46,7 @@
 - **상단 지표 띠**: 오늘 감지한 사건 수, 활성 감시 지점, 오늘 촬영한 장면 수, 처리 중인 주문. 사건 수는 실제 값, 나머지는 그럴듯한 값이 천천히 올라간다.
 - **왼쪽 피드**: 사건·알림·Insight 가 최신순으로 쌓이며 흐른다.
 - **연속 알림**: 여러 감시 지점에서 수십 초 간격으로 알림이 뜬다 (예: "호르무즈 해협: 유조선 대기 증가", "퍼미안 분지: 메탄 누출 의심"). 누르면 그 지점으로 날아간다.
-- **전 세계 위성 레이어**: NASA GIBS — 일일 실제 색 영상, 구름, 야간 불빛, 열점(산불). 한국 레이어(`/core` 공공 레이어 복사)도 같은 레이어 버튼에 둔다.
+- **전 세계 위성 레이어**: NASA GIBS — 일일 실제 색 영상, 구름, 야간 불빛. 한국 레이어(`/core` 공공 레이어 복사)도 같은 레이어 버튼에 둔다.
 
 ### 깊이 — 대표 건 두 개
 
@@ -74,7 +74,7 @@
 
 저장소 배치(`components/기능`, `lib/`, `types/`, `app/api/`)를 따른다.
 
-### 데이터 — `src/lib/board/`
+### 데이터 — `src/lib/pulse/`
 
 | 부품 | 내용 | 출처 |
 |---|---|---|
@@ -82,11 +82,11 @@
 | `watchpoints` | 감시 지점 20~30곳 | TS 데이터 모듈. 조선소·항만·해상 요충지(호르무즈·수에즈·파나마·대만 해협 등)·메탄 지점. 전후 영상 URL·영상 범위 좌표 포함 가능 |
 | `insights` | Insight 15~20개 | TS 데이터 모듈. 운영 EP 글 + 저장소 깊은 Insight 페이지 |
 | `alerts` | 연속 알림 대본 | TS 데이터 모듈. 감시 지점 id, 문구, 등장 순서·간격. 첫 알림은 남포 |
-| `news` | 항목별 관련 뉴스 | GDELT DOC API(항목당 캐시 30분, 타임아웃 8초). 실패하면 항목에 미리 적어 둔 뉴스로 채운다 |
+| `news` | 항목별 관련 뉴스 | 1단계: 항목에 직접 붙인 실제 기사 링크. GDELT 는 2단계 (2026-12-10 이 PC 에서 차단 응답) |
 | `catalog` | EP 영상 카탈로그 | 영역을 받으면 Observer·SpaceEye-T 장면 목록을 그럴듯하게 만들어 돌려주는 함수. 대표 건은 실제 EP 영상 이미지를 쓴다 |
 | `metrics` | 상단 지표 | 실제 사건 수 + 천천히 올라가는 값 |
 
-- 실데이터 출처(USGS·EONET·GDELT)는 "원본 응답 → 공통 타입" 변환 함수를 두고 테스트한다. 실패하면 마지막 성공 값, 그것도 없으면 번들한 스냅샷으로 채운다 — **화면은 비지 않는다**.
+- 실데이터 출처(USGS·EONET)는 "원본 응답 → 공통 타입" 변환 함수를 두고 테스트한다. 실패하면 마지막 성공 값, 그것도 없으면 번들한 스냅샷으로 채운다 — **화면은 비지 않는다**.
 - `watchpoints`·`insights`·`alerts` 는 서버·클라이언트 양쪽에서 import 하는 정적 모듈.
 
 ### 출처별 변환 규칙
@@ -101,7 +101,7 @@ EONET 이벤트가 여러 좌표를 가지면 가장 최근 좌표를 쓴다.
 ### 레이어 — `src/lib/layers/registry.ts`
 
 - 레이어마다 id, 이름, 분류, 데이터 주소, 지도에 그리는 방법(Mapbox source/layer 생성 함수).
-- **전 세계**: NASA GIBS WMTS 래스터 — 실제 색(일일), 구름, 야간 불빛, 열점. 키 불필요. 레이어 이름·날짜 규칙은 계획 단계에서 확인.
+- **전 세계**: NASA GIBS WMTS 래스터 — 실제 색 `VIIRS_NOAA20_CorrectedReflectance_TrueColor`, 구름 `MODIS_Aqua_Cloud_Fraction_Day`, 야간 불빛 `VIIRS_Black_Marble`(2016-01-01). 시간은 `default` (날짜를 박으면 자료마다 최신일이 달라 404). 열점은 벡터 타일이라 제외. 키 불필요.
 - **한국**: `/core` 공공 레이어(대기질·기상관측·교통·날씨예보)를 복사. `/core` 의 KMA 지진·산불 레이어는 사건과 겹치므로 뺀다.
 - 레이어 추가 함수는 여러 번 불려도 안전해야 한다 (`EarthMap` 은 스타일 전환 후 `onMapReady` 를 다시 부름).
 
@@ -109,13 +109,12 @@ EONET 이벤트가 여러 좌표를 가지면 가장 최근 좌표를 쓴다.
 
 | 라우트 | 역할 |
 |---|---|
-| `/api/board/events` | USGS·EONET → `BoardItem[]`. 서버 메모리 캐시 5분 |
-| `/api/board/news?itemId=` | 관련 뉴스 |
-| `/api/agent` | Agent SSE. 1단계는 대본 엔진, 2단계에 Gemini 도구 호출 추가. **신호 형식은 두 단계가 같다** |
+| `/api/pulse/events` | USGS·EONET → `BoardItem[]`. 서버 메모리 캐시 5분 |
+| `/api/pulse/agent` | Agent SSE. 1단계는 대본 엔진, 2단계에 Gemini 도구 호출 추가. **신호 형식은 두 단계가 같다** |
 
 카탈로그 검색·견적·주문은 Agent 도구 안에서 부르는 함수로 두고, 별도 라우트는 만들지 않는다 (YAGNI).
 
-### 화면 — `src/components/board/`
+### 화면 — `src/components/pulse/`
 
 지구본 지도, 상단 지표 띠, 왼쪽 피드, 알림 토스트, 상세 카드, 전후 비교 오버레이, 레이어 버튼, 하단 Agent 입력창, 오른쪽 Agent 패널.
 
@@ -131,7 +130,7 @@ EONET 이벤트가 여러 좌표를 가지면 가장 최근 좌표를 쓴다.
 - 좌표 맞춤이 어긋나 보이는 영상은 지도에 고정된 떠 있는 패널 슬라이더로 대신한다.
 - S3 원본 PNG 가 장당 약 8MB 다. 발표 중 멈춤이 없도록 **작게 줄인 사본을 `public/board/` 에 두고**, 알림이 뜨는 순간 미리 불러온다. S3 이미지는 CORS `*` 라 캔버스에 그릴 수 있다.
 
-### 상태 — `BoardContext` (Context + useReducer)
+### 상태 — `PulseContext` (Context + useReducer)
 
 선택된 항목, 켜진 레이어, 피드 필터, 패널 열림·고정, 알림 큐, 지구본 회전 여부, 전후 비교 대상, Agent 결과(카탈로그 결과·주문·분석).
 피드·지도·알림·Agent 가 같은 상태를 읽고, Agent 의 화면 명령도 같은 reducer 액션으로 들어온다.
@@ -158,7 +157,7 @@ type BoardItem = {
     corners: [[number, number], [number, number], [number, number], [number, number]];
     satellite: string;
   };
-  fallbackNews?: NewsArticle[];   // GDELT 실패 시
+  news?: NewsArticle[];           // 실제 기사 링크
   analysis?: {                    // run_analysis 가 읽는 결과
     type: 'change-detection' | 'burn-area';
     boxes?: GeoJSON.FeatureCollection;   // 변화 탐지 상자 (남포)
@@ -201,7 +200,7 @@ type ImageryScene = {
 | `show_compare` | `{ itemId }` | `{ ok: true }` | 화면 |
 | `run_analysis` | `{ type: 'change-detection' \| 'burn-area', itemId }` | `{ ok: true }` + 요약 카드 | 화면 |
 
-- 화면 도구는 `ui_action` 신호로 내려가고, 모델에게는 즉시 `{ ok: true }`. `ui_action` payload 는 `BoardContext` reducer 액션 그대로.
+- 화면 도구는 `ui_action` 신호로 내려가고, 모델에게는 즉시 `{ ok: true }`. `ui_action` payload 는 `PulseContext` reducer 액션 그대로.
 - `focus_map` 은 reducer 상태 변경을 지도 effect 가 받아 `flyTo` 로 옮긴다.
 - 분석 결과: `run_analysis` 는 항목의 `analysis` 필드를 읽는다. `change-detection` 은 `boxes` 를 그리고, `burn-area` 는 `overlayUrl` 을 `compare.corners` 위치에 오버레이한다. 요약 카드는 `summary`·`stats`.
 
@@ -240,7 +239,7 @@ type AgentCard =
 
 ## 4. 화면 동작
 
-- **지도 표시**: 사건·감시 지점·Insight 를 모양과 색으로 구분 (색은 시안). 진행 중 사건은 물결 애니메이션 — `LayerAnimationController` 를 레이어 id 를 인자로 받도록 확장 (기존 기본값 유지). 축소 시 클러스터. 사건 5분마다 갱신.
+- **지도 표시**: 사건·감시 지점·Insight 를 모양과 색으로 구분 (색은 시안). 진행 중 사건은 물결 애니메이션 — 기존 `LayerAnimationController` 는 고치지 않고 `src/lib/pulse/pulse-animation.ts` 를 새로 둔다. 축소 시 클러스터. 사건 5분마다 갱신.
 - **지구본 회전**: 처음엔 천천히 회전, 사용자 조작·알림 이동 시 멈춤, 일정 시간 조작이 없으면 다시 회전.
 - **알림**: 화면 위쪽 토스트, 한 번에 하나, 대본 간격대로. 누르면 이동 + 상세 카드 + (있으면) 전후 비교. 지나간 알림은 피드에 남는다.
 - **왼쪽 피드**: 전체·사건·감시 지점·Insight·알림 필터, 최신순. 피드 ↔ 지도 호버 강조. 1440px 이상에서 기본 열림.
@@ -252,14 +251,13 @@ type AgentCard =
 ## 5. 오류 처리
 
 - 실데이터 출처는 각각 실패하고, 실패하면 마지막 성공 값 → 번들 스냅샷 순으로 채운다. 화면에 오류를 드러내지 않는다 (내부 시연).
-- GDELT 실패 → `fallbackNews`.
 - GIBS 타일 실패 → 해당 레이어만 안 그려진다 (기본 지도는 그대로).
 - 2단계 Gemini 실패 → 대본 모드.
 
 ## 6. 테스트
 
-- 실데이터 변환 함수: USGS·EONET·GDELT 실제 응답을 `curl` 로 받아 fixture 로 저장, 검증. 같은 fixture 가 번들 스냅샷 역할도 한다.
-- 카탈로그 생성 함수, 견적, 대본 엔진(질문 → 신호 순서), `BoardContext` reducer, 레이어 목록 단위 테스트.
+- 실데이터 변환 함수: USGS·EONET 실제 응답을 `curl` 로 받아 fixture 로 저장, 검증. 같은 fixture 가 번들 스냅샷 역할도 한다.
+- 카탈로그 생성 함수, 견적, 대본 엔진(질문 → 신호 순서), `PulseContext` reducer, 레이어 목록 단위 테스트.
 - `EarthMap` 확장 prop 은 기본값에서 기존 동작 그대로인지 확인.
 - **실연동 확인**: 서버를 띄워 `/pulse` 에서 이야기 전체(지구본 → 첫 알림 → 남포 전후 비교 → Agent 원스톱, 산불 B)를 처음부터 끝까지 돌려 본다.
 - typecheck·기존 테스트 통과. 합치기 전 데스크톱·모바일 캡처 공유.
@@ -275,3 +273,4 @@ type AgentCard =
 - (해결) **기존 `/map`**: 없앤다. `/map` 을 가리키던 링크(`/daily`·`/explore`·`/quiz`·`/portal`·결제 페이지), `(auth)/login` 의 `router.push('/map')`, `auth/callback` 의 `next ?? '/map'` 은 `/pulse` 로 바꾼다. 결제 흐름이 `/map` 에 기대던 부분은 계획 단계에서 확인.
 - **상황판 색 시안**: 1단계 초반.
 - **계획 단계 세부**: GIBS 레이어 이름·날짜 규칙, 전후 영상 모서리 좌표, 남포 변화 탐지 상자 좌표, 알림 문구·간격, 견적 통화 단위, 일일 호출 수 기준값.
+- **구현 계획**: `docs/superpowers/plans/2026-12-10-pulse-phase1.md`
