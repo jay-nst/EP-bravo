@@ -11,6 +11,7 @@ import { addPulseLayers, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJS
 import { startRingPulse } from '@/lib/pulse/pulse-animation';
 import { PULSE_LAYERS, setLayerVisible } from '@/lib/pulse/layers';
 import { cornersFromPlacement, imageBoxesToGeo } from '@/lib/pulse/geo';
+import { focusPadding } from '@/lib/pulse/focus-padding';
 import CompareOverlay from './CompareOverlay';
 
 const EarthMap = dynamic(() => import('@/components/map/EarthMap'), {
@@ -129,7 +130,12 @@ export default function PulseMap() {
   // 이동
   useEffect(() => {
     if (!map || !state.focus) return;
-    map.flyTo({ center: [state.focus.lng, state.focus.lat], zoom: state.focus.zoom, speed: 1.1, curve: 1.5, essential: true });
+    const s = stateRef.current;
+    const padding = focusPadding(
+      { feedOpen: s.feedOpen, detailOpen: s.selectedId !== null, agentOpen: s.agentOpen || s.agentPinned },
+      map.getContainer().clientWidth,
+    );
+    map.flyTo({ center: [state.focus.lng, state.focus.lat], zoom: state.focus.zoom, padding, speed: 1.1, curve: 1.5, essential: true });
   }, [map, state.focus]);
 
   // 지구본 회전
@@ -142,9 +148,12 @@ export default function PulseMap() {
     const spin = () => {
       if (!spinActive.current) return;
       const c = map.getCenter();
-      // 확대된 상태에서 회전을 다시 시작하면 먼저 지구본 크기로 물러난다
-      if (map.getZoom() > 3) {
-        map.easeTo({ center: [c.lng - 4, c.lat], zoom: 1.8, duration: 2500 });
+      // 확대된 상태거나 패널 여백이 남아 있으면 먼저 지구본 크기로 물러난다
+      const pad = map.getPadding();
+      const padded = [pad.left, pad.right, pad.top, pad.bottom].some((v) => (v ?? 0) > 0);
+      if (map.getZoom() > 3 || padded) {
+        // 이동 때 넣은 패널 여백도 함께 걷어 지구본을 다시 가운데로
+        map.easeTo({ center: [c.lng - 4, c.lat], zoom: 1.8, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 2500 });
         return;
       }
       map.easeTo({ center: [c.lng - 4, c.lat], duration: 1000, easing: (n) => n });
