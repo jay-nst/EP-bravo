@@ -97,7 +97,7 @@ export default function PaymentSuccessPage() {
           <Button render={<Link href="/portal" />} nativeButton={false} className={MINT_CTA}>
             내 주문에서 다운로드
           </Button>
-          <Button variant="outline" render={<Link href="/map" />} nativeButton={false} className={GHOST_LINK_CLS}>
+          <Button variant="outline" render={<Link href="/core" />} nativeButton={false} className={GHOST_LINK_CLS}>
             지도로 돌아가기
           </Button>
         </div>
@@ -115,7 +115,7 @@ export default function PaymentSuccessPage() {
           클리핑 실패 - 자동 환불
         </h2>
         <p className="text-body-md-regular text-text-tertiary">{result.message}</p>
-        <Button className={`mt-16 ${MINT_CTA}`} render={<Link href="/map" />} nativeButton={false}>
+        <Button className={`mt-16 ${MINT_CTA}`} render={<Link href="/core" />} nativeButton={false}>
           다시 시도하기
         </Button>
       </div>
@@ -131,7 +131,7 @@ export default function PaymentSuccessPage() {
         결제 처리 실패
       </h2>
       <p className="text-body-md-regular text-text-tertiary">{result.message}</p>
-      <Button className={`mt-16 ${GHOST_LINK_CLS}`} variant="outline" render={<Link href="/map" />} nativeButton={false}>
+      <Button className={`mt-16 ${GHOST_LINK_CLS}`} variant="outline" render={<Link href="/core" />} nativeButton={false}>
         지도로 돌아가기
       </Button>
     </div>

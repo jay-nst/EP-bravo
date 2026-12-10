@@ -104,7 +104,7 @@ export default function PortalPage() {
             <IconGlobe className="size-24 text-icon-tertiary" />
           </div>
           <p className="text-body-md-regular text-text-tertiary">아직 주문 내역이 없습니다</p>
-          <Button render={<a href="/map" />} nativeButton={false} className={MINT_CTA}>
+          <Button render={<a href="/pulse" />} nativeButton={false} className={MINT_CTA}>
             지도에서 영상 구매하기
           </Button>
         </div>

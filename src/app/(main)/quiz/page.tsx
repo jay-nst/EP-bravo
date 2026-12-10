@@ -227,7 +227,7 @@ export default function QuizPage() {
             <span>{quiz.coordinates}</span>
           </div>
           <div className="flex gap-12 pt-8">
-            <Button render={<Link href="/map" />} nativeButton={false} className={MINT_CTA}>
+            <Button render={<Link href="/pulse" />} nativeButton={false} className={MINT_CTA}>
               지도에서 보기
             </Button>
             <Button variant="outline" render={<Link href="/explore" />} nativeButton={false} className={GHOST_LINK_CLS}>

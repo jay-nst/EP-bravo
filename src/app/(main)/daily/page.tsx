@@ -184,7 +184,7 @@ export default function DailyEarthPage() {
                     transition: 'opacity 0.6s ease-out 0.75s, transform 0.6s ease-out 0.75s',
                   }}
                 >
-                  <Button render={<Link href="/map" />} nativeButton={false} className={MINT_CTA}>
+                  <Button render={<Link href="/pulse" />} nativeButton={false} className={MINT_CTA}>
                     이 지역 지도에서 보기
                   </Button>
                 </div>

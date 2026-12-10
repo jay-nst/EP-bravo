@@ -35,7 +35,7 @@ export default function LoginPage() {
       return;
     }
 
-    router.push('/map');
+    router.push('/pulse');
     router.refresh();
   };
 

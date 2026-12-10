@@ -501,10 +501,10 @@ export default function DashboardClient() {
                   size="sm"
                   className="text-text-interactive-primary! [&_svg]:text-text-interactive-primary!"
                   rightIcon={<IconArrowRight />}
-                  render={<Link href="/core" />}
+                  render={<Link href="/pulse" />}
                   nativeButton={false}
                 >
-                  Core
+                  Pulse
                 </Button>
               </div>
               <div className="mb-12">

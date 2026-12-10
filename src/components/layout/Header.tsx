@@ -94,6 +94,9 @@ export default function Header() {
 
           {/* Desktop nav */}
           <nav className="hidden md:flex items-center gap-4">
+            <Link href="/pulse" className={desktopNavClass(pathname.startsWith('/pulse'))}>
+              Pulse
+            </Link>
             <Link href="/daily" className={desktopNavClass(pathname.startsWith('/daily'))}>
               오늘의 지구
             </Link>
@@ -210,6 +213,9 @@ export default function Header() {
       {mobileOpen && (
         <div className="md:hidden absolute top-(--header-height) inset-x-0 max-h-[calc(100dvh-var(--header-height))] overflow-y-auto bg-bg-secondary border-b border-border-tertiary shadow-6">
           <div className="py-8">
+            <Link href="/pulse" className={mobileNavClass(pathname.startsWith('/pulse'))}>
+              Pulse
+            </Link>
             <Link href="/daily" className={mobileNavClass(pathname.startsWith('/daily'))}>
               오늘의 지구
             </Link>

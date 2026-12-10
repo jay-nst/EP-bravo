@@ -206,7 +206,7 @@ export default function ExplorePage() {
 
           {/* Quick Links */}
           <div className="space-y-8">
-            <Button display="block" render={<Link href="/map" />} nativeButton={false} className={MINT_CTA}>
+            <Button display="block" render={<Link href="/pulse" />} nativeButton={false} className={MINT_CTA}>
               지도에서 탐색하기
             </Button>
             <Button variant="outline" display="block" render={<Link href="/daily" />} nativeButton={false} className={GHOST_LINK_CLS}>

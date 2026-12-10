@@ -31,7 +31,7 @@ export default function PaymentFailPage() {
           오류 코드: {code}
         </p>
       )}
-      <Button className={`mt-16 ${MINT_CTA}`} render={<Link href="/map" />} nativeButton={false}>
+      <Button className={`mt-16 ${MINT_CTA}`} render={<Link href="/core" />} nativeButton={false}>
         다시 시도하기
       </Button>
     </div>
