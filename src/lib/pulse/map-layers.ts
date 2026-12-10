@@ -1,0 +1,119 @@
+// src/lib/pulse/map-layers.ts
+// 상황판 지도 소스·레이어. 모든 add 함수는 여러 번 불려도 안전하다 (스타일 전환 후 onMapReady 재호출).
+import type mapboxgl from 'mapbox-gl';
+import type { BoardItem, ImageryScene } from '@/types/pulse';
+import { itemColor, type Palette } from './palette';
+
+export const SRC_ITEMS = 'pulse-items';
+export const SRC_SCENES = 'pulse-scenes';
+export const SRC_ANALYSIS = 'pulse-analysis';
+export const SRC_ANALYSIS_IMAGE = 'pulse-analysis-image';
+
+export const LYR = {
+  clusters: 'pulse-clusters',
+  clusterCount: 'pulse-cluster-count',
+  ring: 'pulse-ring',
+  points: 'pulse-points',
+  selected: 'pulse-selected',
+  scenesLine: 'pulse-scenes-line',
+  analysisFill: 'pulse-analysis-fill',
+  analysisLine: 'pulse-analysis-line',
+  analysisLabel: 'pulse-analysis-label',
+  analysisImage: 'pulse-analysis-image',
+} as const;
+
+const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+
+export function itemsToGeoJSON(items: BoardItem[], palette: Palette): GeoJSON.FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: items.map((i) => ({
+      type: 'Feature',
+      properties: { id: i.id, kind: i.kind, color: itemColor(palette, i.kind, i.severity), active: i.active ? 1 : 0 },
+      geometry: { type: 'Point', coordinates: [i.lng, i.lat] },
+    })),
+  };
+}
+
+export function scenesToGeoJSON(scenes: ImageryScene[], highlightedId: string | null): GeoJSON.FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: scenes.map((s) => ({
+      type: 'Feature',
+      properties: { id: s.id, highlighted: s.id === highlightedId ? 1 : 0 },
+      geometry: s.footprint,
+    })),
+  };
+}
+
+export function addPulseLayers(map: mapboxgl.Map, palette: Palette) {
+  if (!map.getSource(SRC_ITEMS)) {
+    map.addSource(SRC_ITEMS, { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 36, clusterMaxZoom: 4 });
+  }
+  if (!map.getSource(SRC_SCENES)) map.addSource(SRC_SCENES, { type: 'geojson', data: EMPTY });
+  if (!map.getSource(SRC_ANALYSIS)) map.addSource(SRC_ANALYSIS, { type: 'geojson', data: EMPTY });
+
+  const add = (spec: mapboxgl.AnyLayer) => { if (!map.getLayer(spec.id)) map.addLayer(spec); };
+
+  add({
+    id: LYR.clusters, type: 'circle', source: SRC_ITEMS, filter: ['has', 'point_count'],
+    paint: {
+      'circle-color': 'rgba(14,14,16,0.75)',
+      'circle-stroke-color': palette.watchpoint,
+      'circle-stroke-width': 1.5,
+      'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 30, 24],
+    },
+  });
+  add({
+    id: LYR.clusterCount, type: 'symbol', source: SRC_ITEMS, filter: ['has', 'point_count'],
+    layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 12, 'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'] },
+    paint: { 'text-color': '#E8E4DF' },
+  });
+  add({
+    id: LYR.ring, type: 'circle', source: SRC_ITEMS,
+    filter: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'active'], 1]],
+    paint: { 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 1.5, 'circle-radius': 8, 'circle-stroke-opacity': 0.6 },
+  });
+  add({
+    id: LYR.points, type: 'circle', source: SRC_ITEMS, filter: ['!', ['has', 'point_count']],
+    paint: {
+      // 감시 지점은 속이 빈 고리, Insight 는 작은 점 + 흰 테두리, 사건은 채운 원
+      'circle-radius': ['match', ['get', 'kind'], 'watchpoint', 6, 'insight', 4.5, 5],
+      'circle-color': ['match', ['get', 'kind'], 'watchpoint', 'rgba(14,14,16,0.6)', ['get', 'color']],
+      'circle-stroke-color': ['match', ['get', 'kind'], 'insight', '#ffffff', ['get', 'color']],
+      'circle-stroke-width': ['match', ['get', 'kind'], 'watchpoint', 2.5, 'insight', 1.2, 0.5],
+    },
+  });
+  add({
+    id: LYR.selected, type: 'circle', source: SRC_ITEMS, filter: ['==', ['get', 'id'], ''],
+    paint: { 'circle-radius': 13, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 },
+  });
+  add({
+    id: LYR.scenesLine, type: 'line', source: SRC_SCENES,
+    paint: {
+      'line-color': palette.scene,
+      'line-width': ['case', ['==', ['get', 'highlighted'], 1], 3, 1.2],
+      'line-opacity': ['case', ['==', ['get', 'highlighted'], 1], 1, 0.55],
+    },
+  });
+  add({ id: LYR.analysisFill, type: 'fill', source: SRC_ANALYSIS, paint: { 'fill-color': palette.analysis, 'fill-opacity': 0.18 } });
+  add({ id: LYR.analysisLine, type: 'line', source: SRC_ANALYSIS, paint: { 'line-color': palette.analysis, 'line-width': 2.5 } });
+  add({
+    id: LYR.analysisLabel, type: 'symbol', source: SRC_ANALYSIS,
+    layout: { 'text-field': ['get', 'label'], 'text-size': 12, 'text-anchor': 'bottom', 'text-offset': [0, -0.6] },
+    paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.8)', 'text-halo-width': 1.5 },
+  });
+}
+
+/** 데이터 색이 바뀌면(팔레트 전환) 다시 칠한다 */
+export function repaint(map: mapboxgl.Map, palette: Palette) {
+  if (map.getLayer(LYR.clusters)) map.setPaintProperty(LYR.clusters, 'circle-stroke-color', palette.watchpoint);
+  if (map.getLayer(LYR.scenesLine)) map.setPaintProperty(LYR.scenesLine, 'line-color', palette.scene);
+  if (map.getLayer(LYR.analysisFill)) map.setPaintProperty(LYR.analysisFill, 'fill-color', palette.analysis);
+  if (map.getLayer(LYR.analysisLine)) map.setPaintProperty(LYR.analysisLine, 'line-color', palette.analysis);
+}
+
+export function setGeoJSON(map: mapboxgl.Map, sourceId: string, data: GeoJSON.FeatureCollection) {
+  const src = map.getSource(sourceId) as mapboxgl.GeoJSONSource | undefined;
+  src?.setData(data);
+}
