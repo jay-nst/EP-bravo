@@ -15,6 +15,9 @@ describe('palette', () => {
     expect(paletteFromParam(null).id).toBe('a');
     expect(paletteFromParam('zzz').id).toBe('a');
     expect(paletteFromParam('c').id).toBe('c');
+    for (const k of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(paletteFromParam(k).id, k).toBe('a');
+    }
   });
   it('항목 색: 사건은 심각도, 감시 지점·Insight 는 고유색', () => {
     const p = PALETTES.a;

@@ -66,6 +66,7 @@ describe('정적 데이터 무결성', () => {
       for (const n of i.news ?? []) {
         expect(n.url, i.id).toMatch(/^https?:\/\//);
         expect(n.publishedAt, i.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(n.publishedAt <= '2026-12-31', `${i.id} ${n.publishedAt}`).toBe(true);
       }
     }
   });

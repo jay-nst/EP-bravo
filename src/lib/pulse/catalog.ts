@@ -41,8 +41,10 @@ export interface SceneSearch {
 export function searchScenes(p: SceneSearch): ImageryScene[] {
   const rand = seededRandom(`${p.seed}:${p.dateFrom ?? ''}:${p.dateTo ?? ''}:${p.maxCloud ?? ''}`);
   const now = p.now ?? new Date();
-  const to = p.dateTo ? Date.parse(`${p.dateTo}T23:59:59.999Z`) : now.getTime();
-  const from = p.dateFrom ? Date.parse(`${p.dateFrom}T00:00:00Z`) : to - 30 * DAY_MS;
+  const parsedTo = p.dateTo ? Date.parse(`${p.dateTo}T23:59:59.999Z`) : NaN;
+  const to = Number.isNaN(parsedTo) ? now.getTime() : Math.min(parsedTo, now.getTime());
+  const parsedFrom = p.dateFrom ? Date.parse(`${p.dateFrom}T00:00:00Z`) : NaN;
+  const from = Number.isNaN(parsedFrom) || parsedFrom >= to ? to - 30 * DAY_MS : parsedFrom;
   const maxCloud = p.maxCloud ?? 30;
   const [w, s, e, n] = p.bbox;
   const sats: SatelliteType[] = ['spaceeye-t', 'observer'];
@@ -83,8 +85,11 @@ export function quote(aoi: GeoJSON.Polygon, satellite: SatelliteType): Quote {
   };
 }
 
+const KST_OFFSET_MS = 9 * 3_600_000;
+
 export function placeOrder(q: Quote, now: Date = new Date()): Order {
-  const ymd = now.toISOString().slice(0, 10);
+  if (!q.valid) throw new Error('최소 주문 면적에 못 미쳐 주문할 수 없습니다.');
+  const ymd = new Date(now.getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
   const rand = seededRandom(`${ymd}:${q.areaKm2}:${q.satellite}`);
   const suffix = Math.floor(rand() * 0x10000).toString(16).toUpperCase().padStart(4, '0');
   return {
@@ -93,6 +98,6 @@ export function placeOrder(q: Quote, now: Date = new Date()): Order {
     areaKm2: q.areaKm2,
     price: q.price,
     status: 'confirmed',
-    eta: new Date(now.getTime() + 3 * DAY_MS).toISOString().slice(0, 10),
+    eta: new Date(now.getTime() + KST_OFFSET_MS + 3 * DAY_MS).toISOString().slice(0, 10),
   };
 }

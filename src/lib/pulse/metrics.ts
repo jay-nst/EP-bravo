@@ -16,9 +16,8 @@ export function computeMetrics(p: {
 }): BoardMetrics {
   const dayAgo = p.now - 86_400_000;
   const eventsToday = p.events.filter((e) => e.occurredAt && Date.parse(e.occurredAt) >= dayAgo).length;
-  const midnight = new Date(p.now);
-  midnight.setUTCHours(0, 0, 0, 0);
-  const minutesToday = Math.floor((p.now - midnight.getTime()) / 60_000);
+  // 한국 시간(UTC+9) 자정부터 센다. UTC 자정에 리셋되면 한국 오전 9시에 값이 떨어진다.
+  const minutesToday = Math.floor((((p.now + 9 * 3_600_000) % 86_400_000)) / 60_000);
   const elapsed = Math.max(0, p.now - p.startedAt);
   return {
     eventsToday,

@@ -35,7 +35,7 @@ export const PALETTES: Record<Palette['id'], Palette> = {
 };
 
 export function paletteFromParam(param: string | null): Palette {
-  return param && param in PALETTES ? PALETTES[param as Palette['id']] : PALETTES.a;
+  return param && Object.hasOwn(PALETTES, param) ? PALETTES[param as Palette['id']] : PALETTES.a;
 }
 
 export function itemColor(p: Palette, kind: BoardItemKind, severity: Severity | undefined): string {

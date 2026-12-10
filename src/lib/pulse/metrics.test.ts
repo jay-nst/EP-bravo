@@ -23,6 +23,13 @@ describe('computeMetrics', () => {
     expect(b.scenesToday).toBeGreaterThan(a.scenesToday);
   });
 
+  it('UTC 자정을 넘어도 촬영 장면 수가 줄지 않는다', () => {
+    const startedAt = Date.parse('2026-12-09T23:00:00Z');
+    const before = computeMetrics({ events: [], watchpointCount: 0, now: Date.parse('2026-12-09T23:59:00Z'), startedAt });
+    const after = computeMetrics({ events: [], watchpointCount: 0, now: Date.parse('2026-12-10T00:01:00Z'), startedAt });
+    expect(after.scenesToday).toBeGreaterThanOrEqual(before.scenesToday);
+  });
+
   it('처리 중 주문은 12~16 사이', () => {
     for (let t = 0; t < 200_000; t += 20_000) {
       const m = computeMetrics({ events: [], watchpointCount: 0, now: now + t, startedAt: now });

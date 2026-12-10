@@ -56,7 +56,7 @@ export const WATCHPOINTS: BoardItem[] = [
   wp({
     id: 'wp-mayang', title: '마양도 해군기지', category: 'naval', severity: 'medium',
     summary: '로미오급 잠수함을 포함한 전투함 여러 척이 두 구역에 동시에 정박해 있습니다.',
-    lng: 128.19, lat: 40.06, occurredAt: '2026-04-02T02:00:00Z', thumbnailUrl: '/pulse/mayang-after.webp',
+    lng: 128.19, lat: 40.00, occurredAt: '2026-04-02T02:00:00Z', thumbnailUrl: '/pulse/mayang-after.webp',
     compare: nkCompare('mayang', '2023.11.10', '2026.04.02'), relatedIds: ['in-nk-shipyards'],
   }),
   wp({
@@ -68,7 +68,7 @@ export const WATCHPOINTS: BoardItem[] = [
   wp({
     id: 'wp-rajin', title: '라진항', category: 'port', severity: 'low',
     summary: '강건함을 건선거 침수 방식으로 다시 진수한 뒤 정비 거점으로 쓰고 있습니다.',
-    lng: 130.39, lat: 42.31, occurredAt: '2026-04-05T02:00:00Z', thumbnailUrl: '/pulse/rajin-after.webp',
+    lng: 130.29, lat: 42.25, occurredAt: '2026-04-05T02:00:00Z', thumbnailUrl: '/pulse/rajin-after.webp',
     compare: nkCompare('rajin', '2025.06.12', '2026.04.05'), relatedIds: ['in-nk-shipyards'],
   }),
   wp({
@@ -109,7 +109,7 @@ export const WATCHPOINTS: BoardItem[] = [
   wp({ id: 'wp-bab-el-mandeb', title: '바브엘만데브 해협', category: 'chokepoint', severity: 'high',
     summary: '홍해 입구 통항 선박과 우회 항로를 지켜봅니다.', lng: 43.33, lat: 12.58 }),
   wp({ id: 'wp-suez', title: '수에즈 운하', category: 'chokepoint', severity: 'medium',
-    summary: '운하 남단 대기 선박 수로 통항량 변화를 봅니다.', lng: 32.33, lat: 30.58 }),
+    summary: '운하 남단 대기 선박 수로 통항량 변화를 봅니다.', lng: 32.55, lat: 29.93 }),
   wp({ id: 'wp-panama', title: '파나마 운하', category: 'chokepoint', severity: 'low',
     summary: '가툰 호수 수위와 대기 선박 수를 함께 봅니다.', lng: -79.68, lat: 9.08 }),
   wp({ id: 'wp-malacca', title: '말라카 해협', category: 'chokepoint', severity: 'low',
@@ -136,7 +136,7 @@ export const WATCHPOINTS: BoardItem[] = [
     relatedIds: ['in-uzbek-methane'] }),
   wp({
     id: 'wp-santa-rosa', title: '산타로사 섬 산불', category: 'wildfire', severity: 'high',
-    summary: '5월 15일 섬 남동부에서 시작된 산불이 강풍을 타고 번져 6월 4일에 진화됐습니다. 섬 동쪽 절반이 탔습니다.',
+    summary: '5월 15일 섬 남동부에서 시작된 산불이 강풍을 타고 번져 6월 4일에 진화됐습니다. 섬 동부 일대가 탔습니다.',
     lng: -120.10, lat: 33.96, occurredAt: '2026-06-09T00:00:00Z',
     thumbnailUrl: '/climate/santa-rosa-after.jpg',
     compare: {
@@ -152,14 +152,14 @@ export const WATCHPOINTS: BoardItem[] = [
       stats: [
         { label: '총 피해 면적', value: '7,428.8 ha' },
         { label: '고강도 피해', value: '2,480.1 ha' },
-        { label: '진화까지', value: '21일' },
+        { label: '진화까지', value: '20일' },
       ],
     },
     relatedIds: ['in-santa-rosa'],
     news: [
       { title: 'Santa Rosa Island Closed to Visitors until at Least June 30', url: 'https://www.nps.gov/chis/learn/news/2026-06-04-santa-rosa-fire.htm', source: 'National Park Service', publishedAt: '2026-06-04', lang: 'en' },
       { title: "Fire's Footprint on Santa Rosa Island", url: 'https://science.nasa.gov/earth/earth-observatory/fires-footprint-on-santa-rosa-island/', source: 'NASA Earth Observatory', publishedAt: '2026-06-02', lang: 'en' },
-      { title: "Calif.'s Largest Wildfire of 2026 Burns 30% of Santa Rosa Island", url: 'https://www.govtech.com/em/safety/calif-s-largest-wildfire-of-2026-burns-30-of-santa-rosa-island', source: 'SFGate', publishedAt: '2026-05-20', lang: 'en' },
+      { title: "Calif.'s Largest Wildfire of 2026 Burns 30% of Santa Rosa Island", url: 'https://www.govtech.com/em/safety/calif-s-largest-wildfire-of-2026-burns-30-of-santa-rosa-island', source: 'GovTech (SFGate)', publishedAt: '2026-05-20', lang: 'en' },
     ],
   }),
 ];

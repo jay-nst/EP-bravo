@@ -48,6 +48,29 @@ describe('searchScenes', () => {
   });
 });
 
+describe('searchScenes 날짜 보정', () => {
+  it('종료일이 미래여도 현재 이후 촬영일은 없다', () => {
+    for (const sc of searchScenes({ bbox: BBOX, seed: 'x', now: NOW, dateTo: '2027-03-01' })) {
+      expect(Date.parse(sc.acquiredAt)).toBeLessThanOrEqual(NOW.getTime());
+    }
+  });
+  it('잘못된 날짜는 무시하고 최근 30일로', () => {
+    const scenes = searchScenes({ bbox: BBOX, seed: 'x', now: NOW, dateFrom: 'nope', dateTo: 'garbage' });
+    expect(scenes.length).toBe(6);
+    for (const sc of scenes) {
+      const t = Date.parse(sc.acquiredAt);
+      expect(Number.isNaN(t)).toBe(false);
+      expect(t).toBeLessThanOrEqual(NOW.getTime());
+      expect(t).toBeGreaterThanOrEqual(NOW.getTime() - 30 * 86_400_000);
+    }
+  });
+  it('시작일이 종료일보다 늦으면 종료일 기준 30일로', () => {
+    for (const sc of searchScenes({ bbox: BBOX, seed: 'x', now: NOW, dateFrom: '2027-01-01', dateTo: '2026-11-30' })) {
+      expect(Date.parse(sc.acquiredAt)).toBeLessThanOrEqual(Date.parse('2026-11-30T23:59:59.999Z'));
+    }
+  });
+});
+
 describe('quote', () => {
   it('SpaceEye-T $15/km²', () => {
     const q = quote(bboxPolygon(BBOX), 'spaceeye-t');
@@ -71,5 +94,15 @@ describe('placeOrder', () => {
     expect(o.status).toBe('confirmed');
     expect(o.eta).toBe('2026-12-13');
     expect(o.price).toBe(q.price);
+  });
+  it('한국 시간 기준 날짜 (UTC 20:00 = 다음 날 05:00 KST)', () => {
+    const q = quote(bboxPolygon(BBOX), 'spaceeye-t');
+    const o = placeOrder(q, new Date('2026-12-09T20:00:00Z'));
+    expect(o.orderId).toMatch(/^EP-20261210-[0-9A-F]{4}$/);
+    expect(o.eta).toBe('2026-12-13');
+  });
+  it('유효하지 않은 견적은 주문할 수 없다', () => {
+    const q = quote(bboxPolygon(bboxAround(125.4, 38.7, 2)), 'spaceeye-t');
+    expect(() => placeOrder(q, NOW)).toThrow('최소 주문 면적');
   });
 });
