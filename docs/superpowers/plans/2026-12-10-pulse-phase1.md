@@ -32,8 +32,10 @@
 
 - 작업 위치: `C:\Users\jayoh\Documents\Claude Code\260619_Code\earthpaper-map-board` (브랜치 `feat/map-board`). 다른 폴더의 저장소는 건드리지 않는다.
 - Next.js 16 은 학습 데이터와 다르다(`AGENTS.md`). 라우트 핸들러·스트리밍을 쓰기 전에 `node_modules/next/dist/docs/` 의 해당 문서를 읽는다.
-- NDS 컴포넌트를 쓰기 전에 문서·예제를 읽는다: `gh api repos/Naraspace-Technology/nds/contents/src/lib/components/<name>/<Name>.docs.mdx --jq .content | base64 -d`. NDS 컴포넌트에 색을 덧칠하지 않는다. 이 계획은 `Button`, `Spinner` 만 쓴다.
+- NDS 컴포넌트를 쓰기 전에 문서·예제를 읽는다: `gh api repos/Naraspace-Technology/nds/contents/src/lib/components/<name>/<Name>.docs.mdx --jq .content | base64 -d`. NDS 컴포넌트에 색을 덧칠하지 않는다. 이 계획은 `Spinner` 만 쓴다.
 - **Tailwind 간격 단위는 1px** (`p-16` = 16px, `gap-8` = 8px).
+- 타이포 클래스는 `src/styles/nds/typography.css` 에 정의된 것만 (`text-body-xs-medium`·`text-heading-sm` 없음). 굵게는 `text-body-xs-regular font-medium`.
+- React 컴포넌트(Task 16~19)는 `npm run lint` 도 통과해야 한다. eslint-plugin-react-hooks 7 의 `react-hooks/refs`·`react-hooks/purity` 가 오류다: **렌더 중에 `ref.current = …` 쓰기, `Date.now()`·`Math.random()` 호출 금지** — effect·이벤트 핸들러·`useState(() => …)` 초기화 함수 안에서만.
 - `any` 금지. 기존 함수 시그니처 변경 금지(확장 prop 만).
 - 화면 문구: 제목·라벨은 명사형, 설명은 존댓말, 번역투 금지. 제목 아래 설명 문장(소제목)을 달지 않는다.
 - `.env*` 파일 내용을 읽거나 출력하지 않는다.
@@ -82,6 +84,7 @@
 | `src/components/pulse/AgentDock.tsx` | 하단 입력창 + 예시 칩 |
 | `src/components/pulse/AgentPanel.tsx` | 오른쪽 대화 패널 |
 | `src/components/pulse/AgentCards.tsx` | 카드 6종 |
+| `src/components/pulse/PulseBoard.tsx` | Provider + 화면 배치 |
 | `src/app/(main)/pulse/page.tsx`, `layout.tsx` | 페이지 조립·제목 |
 | `scripts/prepare-pulse-images.mjs` | 전후 영상 자르기·줄이기 |
 
@@ -282,7 +285,11 @@ export type AgentEvent =
 
 export interface AgentRequest {
   message: string;
-  context: { selectedId: string | null };
+  context: {
+    selectedId: string | null;
+    /** 정적 데이터에 없는 항목(USGS·EONET 사건)도 영상 검색할 수 있게 위치를 같이 보낸다 */
+    selected?: { lng: number; lat: number; title: string };
+  };
 }
 ```
 
@@ -2251,9 +2258,9 @@ import { describe, it, expect } from 'vitest';
 import { pickScenario, runAgent } from './scenarios';
 import type { AgentEvent } from '@/types/pulse';
 
-async function collect(message: string, selectedId: string | null = null) {
+async function collect(message: string, selectedId: string | null = null, selected?: { lng: number; lat: number; title: string }) {
   const events: AgentEvent[] = [];
-  await runAgent({ message, context: { selectedId } }, (e) => { events.push(e); }, { sleep: async () => {}, now: new Date('2026-12-10T06:00:00Z') });
+  await runAgent({ message, context: { selectedId, selected } }, (e) => { events.push(e); }, { sleep: async () => {}, now: new Date('2026-12-10T06:00:00Z') });
   return events;
 }
 
@@ -2306,6 +2313,15 @@ describe('runAgent', () => {
     const ev = await collect('이 지역 최근 영상 찾아줘', 'wp-busan');
     expect(ev.some((e) => e.type === 'ui_action' && e.action.type === 'setScenes')).toBe(true);
     expect(ev.some((e) => e.type === 'card' && e.card.kind === 'imagery')).toBe(true);
+  });
+
+  it('정적 데이터에 없는 사건도 위치로 영상 검색', async () => {
+    const ev = await collect('이 지역 최근 영상 찾아줘', 'usgs-us6000uhet', { lng: 165.37, lat: -13.82, title: 'M4.9 지진' });
+    expect(ev.some((e) => e.type === 'card' && e.card.kind === 'imagery' && e.card.scenes.length === 6)).toBe(true);
+  });
+
+  it('남포를 골라 두고 영상만 찾으면 주문까지 가지 않는다', () => {
+    expect(pickScenario('이 지역 최근 영상 찾아줘', { selectedId: 'wp-nampo' }).id).toBe('imagery-search');
   });
 
   it('대본에 없는 질문: 예시 질문 카드', async () => {
@@ -2390,6 +2406,11 @@ export function searchImageryForItem(itemId: string, now: Date): ImageryScene[] 
   });
 }
 
+/** 정적 데이터에 없는 사건(USGS·EONET)용 */
+export function searchImageryAt(lng: number, lat: number, seed: string, now: Date): ImageryScene[] {
+  return searchScenes({ bbox: bboxAround(lng, lat, MIN_AOI_KM), seed, now });
+}
+
 export function quoteForItem(itemId: string, satellite: SatelliteType): Quote | null {
   const item = findItem(itemId);
   return item ? quote(itemAoi(item), satellite) : null;
@@ -2409,7 +2430,7 @@ export function orderFromQuote(q: Quote, now: Date): Order {
 import type { AgentEvent, AgentRequest, PulseAction } from '@/types/pulse';
 import { findItem } from '../items';
 import { findLayer } from '../layers';
-import { orderFromQuote, quoteForItem, searchImageryForItem } from './tools';
+import { orderFromQuote, quoteForItem, searchImageryAt, searchImageryForItem } from './tools';
 
 type Emit = (e: AgentEvent) => void | Promise<void>;
 
@@ -2423,6 +2444,7 @@ interface Ctx {
   sleep: (ms: number) => Promise<void>;
   now: Date;
   selectedId: string | null;
+  selected?: { lng: number; lat: number; title: string };
   message: string;
 }
 
@@ -2471,7 +2493,7 @@ const nampoOnestop: Scenario = {
   match: (m, c) =>
     /남포/.test(m) ||
     /이 변화/.test(m) ||
-    (c.selectedId === 'wp-nampo' && /(분석|주문|영상)/.test(m)),
+    (c.selectedId === 'wp-nampo' && /(분석|주문)/.test(m)),
   run: async (ctx) => {
     const id = 'wp-nampo';
     await say(ctx, '남포 조선소로 이동해서 전후 영상부터 띄우겠습니다.');
@@ -2558,9 +2580,14 @@ const imagerySearch: Scenario = {
   run: async (ctx) => {
     const id = ctx.selectedId!;
     const item = findItem(id);
-    if (!item) return;
-    await say(ctx, `${item.title} 주변의 최근 30일 영상을 찾겠습니다.`);
-    const scenes = await tool(ctx, 'search_imagery', 'EP 카탈로그에서 영상 검색 중', () => searchImageryForItem(id, ctx.now), 1200);
+    const title = item?.title ?? ctx.selected?.title;
+    if (!item && !ctx.selected) {
+      await say(ctx, '지도에서 지점을 먼저 골라 주세요. 고른 지점 주변의 영상을 찾아 드립니다.');
+      return;
+    }
+    await say(ctx, `${title} 주변의 최근 30일 영상을 찾겠습니다.`);
+    const scenes = await tool(ctx, 'search_imagery', 'EP 카탈로그에서 영상 검색 중',
+      () => (item ? searchImageryForItem(id, ctx.now) : searchImageryAt(ctx.selected!.lng, ctx.selected!.lat, id, ctx.now)), 1200);
     await ui(ctx, { type: 'setScenes', scenes });
     await ctx.emit({ type: 'card', card: { kind: 'imagery', scenes } });
     await say(ctx, `${scenes.length}장을 찾았습니다. 카드에 마우스를 올리면 지도에서 촬영 범위가 강조됩니다.`);
@@ -2589,6 +2616,7 @@ export async function runAgent(req: AgentRequest, emit: Emit, opts: RunOptions =
     sleep: opts.sleep ?? defaultSleep,
     now: opts.now ?? new Date(),
     selectedId: req.context.selectedId,
+    selected: req.context.selected,
     message: req.message,
   };
   try {
@@ -2603,7 +2631,7 @@ export async function runAgent(req: AgentRequest, emit: Emit, opts: RunOptions =
 - [ ] **Step 7: 통과 확인**
 
 Run: `npx vitest run src/lib/pulse/agent`
-Expected: PASS (2 + 16 tests). `pickScenario` 테스트에서 `'남포 조선소 분석해줘'` 가 `imagery-search` 가 아니라 `nampo-onestop` 으로 가는지 특히 본다 (순서 우선순위).
+Expected: PASS (2 + 18 tests). `pickScenario` 테스트에서 `'남포 조선소 분석해줘'` 가 `imagery-search` 가 아니라 `nampo-onestop` 으로 가는지 특히 본다 (순서 우선순위).
 
 - [ ] **Step 8: Commit**
 
@@ -2672,13 +2700,20 @@ Task 0 Step 4 에서 읽은 Next 16 라우트 핸들러 문서와 다르면 문�
 
 ```ts
 // src/app/api/pulse/agent/route.ts
-import { NextResponse } from 'next/server';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { runAgent } from '@/lib/pulse/agent/scenarios';
 import { encodeEvent } from '@/lib/pulse/agent/sse';
 import type { AgentRequest } from '@/types/pulse';
 
 export const dynamic = 'force-dynamic';
+
+function validSelected(v: unknown): AgentRequest['context']['selected'] {
+  if (!v || typeof v !== 'object') return undefined;
+  const { lng, lat, title } = v as Record<string, unknown>;
+  if (typeof lng !== 'number' || typeof lat !== 'number' || typeof title !== 'string') return undefined;
+  if (Math.abs(lng) > 180 || Math.abs(lat) > 90) return undefined;
+  return { lng, lat, title: title.slice(0, 200) };
+}
 
 function clientIp(request: Request): string {
   return request.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? 'local';
@@ -2687,22 +2722,25 @@ function clientIp(request: Request): string {
 export async function POST(request: Request) {
   const limit = checkRateLimit(`pulse-agent:${clientIp(request)}`, RATE_LIMITS.chat);
   if (!limit.allowed) {
-    return NextResponse.json({ error: '잠시 후 다시 시도해 주세요.' }, { status: 429 });
+    return Response.json({ error: '잠시 후 다시 시도해 주세요.' }, { status: 429 });
   }
 
   let body: Partial<AgentRequest>;
   try {
     body = (await request.json()) as Partial<AgentRequest>;
   } catch {
-    return NextResponse.json({ error: '요청 형식이 올바르지 않습니다.' }, { status: 400 });
+    return Response.json({ error: '요청 형식이 올바르지 않습니다.' }, { status: 400 });
   }
   if (typeof body.message !== 'string' || body.message.trim() === '') {
-    return NextResponse.json({ error: '질문을 입력해 주세요.' }, { status: 400 });
+    return Response.json({ error: '질문을 입력해 주세요.' }, { status: 400 });
   }
 
   const agentReq: AgentRequest = {
     message: body.message.slice(0, 500),
-    context: { selectedId: body.context?.selectedId ?? null },
+    context: {
+      selectedId: body.context?.selectedId ?? null,
+      selected: validSelected(body.context?.selected),
+    },
   };
 
   const encoder = new TextEncoder();
@@ -2740,7 +2778,7 @@ git commit -m "feat(pulse): agent SSE endpoint with rate limit"
 ### Task 14: EarthMap 확장 prop
 
 **Files:**
-- Modify: `src/components/map/EarthMap.tsx:35-45` (props), `:58-68` (구조 분해), `:265-271` (Map 생성), `:292-297` (moveend), `:322-324` (초기 검색)
+- Modify: `src/components/map/EarthMap.tsx:35-45` (props), `:58-68` (구조 분해), `:167-251` (footprint effect), `:265-271` (Map 생성), `:292-297` (moveend), `:322-324` (초기 검색)
 
 - [ ] **Step 1: props 추가**
 
@@ -2782,6 +2820,15 @@ git commit -m "feat(pulse): agent SSE endpoint with rate limit"
   useEffect(() => {
     if (isLoaded && !disableCatalogSearch) searchCatalog();
   }, [isLoaded, searchCatalog, disableCatalogSearch]);
+```
+
+카탈로그 footprint effect(`// Update catalog footprints on map`, 약 167행)의 첫 줄과 의존성 배열을 바꾼다 — 꺼져 있으면 `catalog-footprints` 소스·레이어·클릭 핸들러를 만들지 않는다:
+
+```ts
+    if (!map.current || !isLoaded || disableCatalogSearch) return;
+```
+```ts
+  }, [catalogItems, selectedItemId, isLoaded, onCatalogSelect, disableCatalogSearch]);
 ```
 
 - [ ] **Step 4: 기존 동작 확인**
@@ -3076,7 +3123,7 @@ export function useItem(id: string | null): BoardItem | undefined {
 }
 ```
 
-> `useReducer(reducer, wide, init)` 는 SSR 에서 `window` 가 없으므로 `wide=false` 로 시작한다. 페이지는 `ssr: false` 로 불러오지 않으므로(Task 19) 서버 렌더 결과와 다를 수 있다. 하이드레이션 경고가 나면 Provider 를 감싼 페이지 컴포넌트를 `dynamic(() => ..., { ssr: false })` 로 불러온다.
+> Task 19 에서 페이지가 `PulseBoard` 를 `dynamic(..., { ssr: false })` 로 불러오므로 Provider 는 브라우저에서만 돈다. `typeof window` 확인은 예외 대비용이다.
 
 - [ ] **Step 2: Agent 훅 작성**
 
@@ -3085,7 +3132,7 @@ export function useItem(id: string | null): BoardItem | undefined {
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import type { AgentCard, AgentEvent, PulseAction } from '@/types/pulse';
+import type { AgentCard, AgentEvent, AgentRequest, PulseAction } from '@/types/pulse';
 import { parseSseBuffer } from '@/lib/pulse/agent/sse';
 
 export interface AgentMessage {
@@ -3096,7 +3143,7 @@ export interface AgentMessage {
   status: string | null; // 도구 실행 중 표시
 }
 
-export function useAgent(dispatch: (a: PulseAction) => void, getSelectedId: () => string | null) {
+export function useAgent(dispatch: (a: PulseAction) => void, getContext: () => AgentRequest['context']) {
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
@@ -3129,7 +3176,7 @@ export function useAgent(dispatch: (a: PulseAction) => void, getSelectedId: () =
       const res = await fetch('/api/pulse/agent', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ message, context: { selectedId: getSelectedId() } }),
+        body: JSON.stringify({ message, context: getContext() }),
       });
       if (!res.ok || !res.body) {
         handle({ type: 'error', message: String(res.status) });
@@ -3152,7 +3199,7 @@ export function useAgent(dispatch: (a: PulseAction) => void, getSelectedId: () =
       setBusy(false);
       patchLast((m) => ({ ...m, status: null }));
     }
-  }, [busy, getSelectedId, handle, patchLast]);
+  }, [busy, getContext, handle, patchLast]);
 
   return { messages, busy, send };
 }
@@ -3160,8 +3207,8 @@ export function useAgent(dispatch: (a: PulseAction) => void, getSelectedId: () =
 
 - [ ] **Step 3: 타입 검사**
 
-Run: `npx tsc --noEmit`
-Expected: 오류 0.
+Run: `npx tsc --noEmit && npm run lint`
+Expected: 오류 0 (새 파일에서 lint 경고·오류 없음).
 
 - [ ] **Step 4: Commit**
 
@@ -3188,7 +3235,6 @@ import dynamic from 'next/dynamic';
 import type mapboxgl from 'mapbox-gl';
 import { Spinner } from '@naraspace-technology/nds/components';
 import { usePulse } from './PulseContext';
-import { useThemedMapStyle } from '@/components/map/useThemedMapStyle';
 import { addPulseLayers, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJSON, SRC_ANALYSIS, SRC_ANALYSIS_IMAGE, SRC_ITEMS, SRC_SCENES } from '@/lib/pulse/map-layers';
 import { startRingPulse } from '@/lib/pulse/pulse-animation';
 import { PULSE_LAYERS, setLayerVisible } from '@/lib/pulse/layers';
@@ -3209,16 +3255,20 @@ const IDLE_RESUME_MS = 45_000;
 
 export default function PulseMap() {
   const { state, dispatch, items, palette } = usePulse();
-  const [mapStyleId] = useThemedMapStyle('dark');
+  // 상황판은 테마와 상관없이 어두운 지구본 (설계)
+  const mapStyleId = 'dark' as const;
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const [map, setMap] = useState<mapboxgl.Map | null>(null);
   const [styleSeq, setStyleSeq] = useState(0);
   const handlersBound = useRef(false);
   const stateRef = useRef(state);
-  stateRef.current = state;
   const paletteRef = useRef(palette);
-  paletteRef.current = palette;
-  const lastInteraction = useRef(Date.now());
+  useEffect(() => {
+    stateRef.current = state;
+    paletteRef.current = palette;
+  });
+  const lastInteraction = useRef(0);
+  useEffect(() => { lastInteraction.current = Date.now(); }, []);
   const loadedLayerData = useRef<Set<string>>(new Set());
 
   // 스타일 전환 때마다 다시 불린다 — 모든 add 는 멱등
@@ -3306,8 +3356,13 @@ export default function PulseMap() {
     if (!map || !state.spinning) return;
     let stopped = false;
     const spin = () => {
-      if (stopped || map.getZoom() > 4) return;
+      if (stopped) return;
       const c = map.getCenter();
+      // 확대된 상태에서 회전을 다시 시작하면 먼저 지구본 크기로 물러난다
+      if (map.getZoom() > 3) {
+        map.easeTo({ center: [c.lng - 4, c.lat], zoom: 1.8, duration: 2500 });
+        return;
+      }
       map.easeTo({ center: [c.lng - 4, c.lat], duration: 1000, easing: (n) => n });
     };
     map.on('moveend', spin);
@@ -3320,7 +3375,6 @@ export default function PulseMap() {
     const t = setInterval(() => {
       const s = stateRef.current;
       if (!s.spinning && !s.selectedId && !s.agentOpen && Date.now() - lastInteraction.current > IDLE_RESUME_MS) {
-        mapRef.current?.flyTo({ zoom: 1.8, duration: 2000 });
         dispatch({ type: 'setSpinning', spinning: true });
       }
     }, 5_000);
@@ -3362,7 +3416,7 @@ export default function PulseMap() {
         zoom={1.8}
         onMapReady={onMapReady}
       />
-      {map && <CompareOverlay map={map} styleSeq={styleSeq} />}
+      {map && <CompareOverlay key={state.compareId ?? 'none'} map={map} styleSeq={styleSeq} />}
       <p className="pointer-events-none absolute bottom-6 right-8 text-body-xs-regular text-text-tertiary">
         © Mapbox © OpenStreetMap · NASA GIBS · USGS · NASA EONET
       </p>
@@ -3453,14 +3507,14 @@ export default function CompareOverlay({ map, styleSeq }: { map: mapboxgl.Map; s
         </div>
       )}
       <div className="flex items-center gap-12">
-        <span className="shrink-0 text-body-xs-medium text-text-tertiary tabular-nums">{compare.before.date}</span>
+        <span className="shrink-0 text-body-xs-regular font-medium text-text-tertiary tabular-nums">{compare.before.date}</span>
         <input
           type="range" min={0} max={1} step={0.01} value={ratio}
           onChange={(e) => setRatio(Number(e.target.value))}
           aria-label="전후 비교 슬라이더"
           className="w-full accent-[var(--accent)]"
         />
-        <span className="shrink-0 text-body-xs-medium text-text-tertiary tabular-nums">{compare.after.date}</span>
+        <span className="shrink-0 text-body-xs-regular font-medium text-text-tertiary tabular-nums">{compare.after.date}</span>
         <button type="button" onClick={close} className="shrink-0 rounded-sm px-8 py-4 text-body-xs-regular text-text-tertiary hover:bg-bg-primary">
           닫기
         </button>
@@ -3492,8 +3546,8 @@ function draw(canvas: HTMLCanvasElement, before: HTMLImageElement, after: HTMLIm
 
 - [ ] **Step 3: 타입 검사**
 
-Run: `npx tsc --noEmit`
-Expected: 오류 0. `map.setFog` 인자 타입 오류가 나면 mapbox-gl 타입의 `FogSpecification` 키 이름을 따른다. `type: 'canvas'` 소스 옵션 이름(`canvas`, `animate`)이 타입과 다르면 `node_modules/mapbox-gl/dist/mapbox-gl.d.ts` 의 `CanvasSourceSpecification` 을 확인해 맞춘다.
+Run: `npx tsc --noEmit && npm run lint`
+Expected: 오류 0 (새 파일에서 lint 경고·오류 없음). `map.setFog` 인자 타입 오류가 나면 mapbox-gl 타입의 `FogSpecification` 키 이름을 따른다. `type: 'canvas'` 소스 옵션 이름(`canvas`, `animate`)이 타입과 다르면 `node_modules/mapbox-gl/dist/mapbox-gl.d.ts` 의 `CanvasSourceSpecification` 을 확인해 맞춘다.
 
 - [ ] **Step 4: Commit**
 
@@ -3509,7 +3563,7 @@ git commit -m "feat(pulse): globe map with spin, focus, analysis overlay and bef
 **Files:**
 - Create: `src/components/pulse/MetricsStrip.tsx`, `src/components/pulse/FeedPanel.tsx`, `src/components/pulse/AlertToast.tsx`, `src/components/pulse/DetailCard.tsx`, `src/components/pulse/LayerButton.tsx`
 
-NDS `Button` 을 쓰기 전에 문서를 읽는다: `gh api repos/Naraspace-Technology/nds/contents/src/lib/components/button/Button.docs.mdx --jq .content | base64 -d`. 아래 코드의 `variant="outline"`, `size="sm"` 이 문서에 없으면 문서의 기본 variant 로 바꾼다.
+이 태스크의 버튼은 지도 위 떠 있는 패널 안의 작은 조작이라 NDS `Button` 대신 링크형 버튼(헤더 내비와 같은 방식, NDS 토큰만)으로 만든다.
 
 공통 패널 모양: `rounded-md bg-bg-secondary/88 backdrop-blur-md inset-ring-1 inset-ring-border-tertiary shadow-6`.
 
@@ -3566,7 +3620,7 @@ export default function MetricsStrip() {
 // src/components/pulse/FeedPanel.tsx
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { BoardItem, FeedFilter } from '@/types/pulse';
 import { usePulse } from './PulseContext';
 import { sortByRecent } from '@/lib/pulse/items';
@@ -3592,7 +3646,11 @@ function timeAgo(iso: string | undefined, now: number): string {
 
 export default function FeedPanel() {
   const { state, dispatch, items, palette } = usePulse();
-  const now = Date.now();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
 
   const rows = useMemo(() => {
     const alerts = state.firedAlertIds
@@ -3632,7 +3690,7 @@ export default function FeedPanel() {
       <div className="flex gap-4 overflow-x-auto px-12 py-8">
         {FILTERS.map((f) => (
           <button key={f.id} type="button" onClick={() => dispatch({ type: 'setFeedFilter', filter: f.id })}
-            className={`shrink-0 rounded-sm px-10 py-6 text-body-xs-medium ${state.feedFilter === f.id ? 'bg-bg-primary text-text-interactive-primary' : 'text-text-tertiary'}`}>
+            className={`shrink-0 rounded-sm px-10 py-6 text-body-xs-regular font-medium ${state.feedFilter === f.id ? 'bg-bg-primary text-text-interactive-primary' : 'text-text-tertiary'}`}>
             {f.label}
           </button>
         ))}
@@ -3670,13 +3728,27 @@ export default function FeedPanel() {
 import { useEffect } from 'react';
 import { usePulse, useItem } from './PulseContext';
 import { ALERTS, findAlert } from '@/lib/pulse/alerts';
+import { findItem } from '@/lib/pulse/items';
 
 const TOAST_MS = 9_000;
+
+/** 알림이 뜨는 순간 전후 영상을 미리 받아 둔다 (발표 중 멈춤 방지, 설계) */
+function preload(itemId: string) {
+  const c = findItem(itemId)?.compare;
+  if (!c) return;
+  for (const url of [c.before.url, c.after.url]) {
+    const img = new Image();
+    img.src = url;
+  }
+}
 
 export function useAlertScheduler() {
   const { dispatch } = usePulse();
   useEffect(() => {
-    const timers = ALERTS.map((a) => setTimeout(() => dispatch({ type: 'fireAlert', alertId: a.id }), a.delaySec * 1000));
+    const timers = ALERTS.map((a) => setTimeout(() => {
+      preload(a.itemId);
+      dispatch({ type: 'fireAlert', alertId: a.id });
+    }, a.delaySec * 1000));
     return () => timers.forEach(clearTimeout);
   }, [dispatch]);
 }
@@ -3744,7 +3816,7 @@ export default function DetailCard() {
           <span className="text-body-xs-regular text-text-tertiary">{KIND_LABEL[item.kind]} · {categoryLabel(item.category)}{date ? ` · ${date}` : ''}</span>
           <button type="button" onClick={() => dispatch({ type: 'select', id: null })} className="rounded-sm px-8 py-4 text-body-xs-regular text-text-tertiary hover:bg-bg-primary">닫기</button>
         </div>
-        <h3 className="mb-8 text-heading-sm text-text-primary">{item.title}</h3>
+        <h3 className="mb-8 text-heading-lg text-text-primary">{item.title}</h3>
         <p className="mb-12 text-body-sm-regular text-text-secondary">{item.summary}</p>
 
         <div className="mb-12 flex flex-wrap gap-8">
@@ -3762,7 +3834,7 @@ export default function DetailCard() {
 
         {related.length > 0 && (
           <div className="mb-12">
-            <h4 className="mb-6 text-body-xs-medium text-text-tertiary">연결된 항목</h4>
+            <h4 className="mb-6 text-body-xs-regular font-medium text-text-tertiary">연결된 항목</h4>
             <ul className="flex flex-col gap-4">
               {related.map((r) => (
                 <li key={r.id}>
@@ -3778,7 +3850,7 @@ export default function DetailCard() {
 
         {item.news && item.news.length > 0 && (
           <div className="mb-12">
-            <h4 className="mb-6 text-body-xs-medium text-text-tertiary">관련 뉴스</h4>
+            <h4 className="mb-6 text-body-xs-regular font-medium text-text-tertiary">관련 뉴스</h4>
             <ul className="flex flex-col gap-6">
               {item.news.map((n) => (
                 <li key={n.url}>
@@ -3802,7 +3874,7 @@ export default function DetailCard() {
 }
 ```
 
-`text-heading-sm`, `text-text-secondary` 토큰이 NDS 에 없으면(`src/styles/nds/*.css` 에서 grep) 가장 가까운 기존 토큰(`text-body-md-medium`, `text-text-tertiary`)으로 바꾼다.
+타이포 토큰은 `src/styles/nds/typography.css` 에 있는 것만 쓴다 (`text-body-xs-medium`, `text-heading-sm` 은 없다 — Tailwind v4 는 없는 클래스를 조용히 버린다).
 
 - [ ] **Step 5: 레이어 버튼**
 
@@ -3832,7 +3904,7 @@ export default function LayerButton() {
         <div className="absolute left-0 top-full mt-8 w-240 rounded-md bg-bg-secondary/95 p-8 shadow-6 backdrop-blur-md inset-ring-1 inset-ring-border-tertiary">
           {GROUPS.map((g) => (
             <div key={g.id} className="mb-4">
-              <p className="px-8 py-6 text-body-xs-medium text-text-tertiary">{g.label}</p>
+              <p className="px-8 py-6 text-body-xs-regular font-medium text-text-tertiary">{g.label}</p>
               {PULSE_LAYERS.filter((l) => l.group === g.id).map((l) => {
                 const on = state.activeLayers.includes(l.id);
                 return (
@@ -3853,8 +3925,8 @@ export default function LayerButton() {
 
 - [ ] **Step 6: 타입 검사**
 
-Run: `npx tsc --noEmit`
-Expected: 오류 0.
+Run: `npx tsc --noEmit && npm run lint`
+Expected: 오류 0 (새 파일에서 lint 경고·오류 없음).
 
 - [ ] **Step 7: Commit**
 
@@ -3891,7 +3963,7 @@ export default function AgentCards({ cards, onAsk }: { cards: AgentCard[]; onAsk
           case 'imagery':
             return (
               <div key={i} className={CARD}>
-                <p className="mb-8 text-body-xs-medium text-text-tertiary">EP 카탈로그 · {c.scenes.length}장</p>
+                <p className="mb-8 text-body-xs-regular font-medium text-text-tertiary">EP 카탈로그 · {c.scenes.length}장</p>
                 <ul className="flex flex-col gap-6">
                   {c.scenes.map((s) => (
                     <li key={s.id}
@@ -3914,26 +3986,26 @@ export default function AgentCards({ cards, onAsk }: { cards: AgentCard[]; onAsk
           case 'quote':
             return (
               <div key={i} className={CARD}>
-                <p className="mb-6 text-body-xs-medium text-text-tertiary">견적</p>
+                <p className="mb-6 text-body-xs-regular font-medium text-text-tertiary">견적</p>
                 <p className="text-body-sm-regular text-text-primary tabular-nums">{c.quote.satelliteName} · {fmtNum(c.quote.areaKm2)} km²</p>
-                <p className="text-heading-sm text-text-primary tabular-nums">${fmtNum(c.quote.price)}</p>
+                <p className="text-heading-lg text-text-primary tabular-nums">${fmtNum(c.quote.price, 2)}</p>
                 {!c.quote.valid && <p className="mt-4 text-body-xs-regular text-text-tertiary">{c.quote.reason}</p>}
               </div>
             );
           case 'order':
             return (
               <div key={i} className={CARD}>
-                <p className="mb-6 text-body-xs-medium text-text-interactive-primary">주문 완료</p>
+                <p className="mb-6 text-body-xs-regular font-medium text-text-interactive-primary">주문 완료</p>
                 <p className="text-body-sm-medium text-text-primary tabular-nums">{c.order.orderId}</p>
                 <p className="text-body-xs-regular text-text-tertiary tabular-nums">
-                  {c.order.satelliteName} · {fmtNum(c.order.areaKm2)} km² · ${fmtNum(c.order.price)} · 납기 {c.order.eta.replaceAll('-', '.')}
+                  {c.order.satelliteName} · {fmtNum(c.order.areaKm2)} km² · ${fmtNum(c.order.price, 2)} · 납기 {c.order.eta.replaceAll('-', '.')}
                 </p>
               </div>
             );
           case 'analysis':
             return (
               <div key={i} className={CARD}>
-                <p className="mb-6 text-body-xs-medium text-text-tertiary">{c.title}</p>
+                <p className="mb-6 text-body-xs-regular font-medium text-text-tertiary">{c.title}</p>
                 <div className="mb-8 grid grid-cols-3 gap-8">
                   {c.stats.map((s) => (
                     <div key={s.label}>
@@ -3948,7 +4020,7 @@ export default function AgentCards({ cards, onAsk }: { cards: AgentCard[]; onAsk
           case 'news':
             return (
               <div key={i} className={CARD}>
-                <p className="mb-6 text-body-xs-medium text-text-tertiary">관련 뉴스</p>
+                <p className="mb-6 text-body-xs-regular font-medium text-text-tertiary">관련 뉴스</p>
                 {c.articles.map((n) => (
                   <a key={n.url} href={n.url} target="_blank" rel="noreferrer" className="block py-4 text-body-sm-regular text-text-primary hover:underline">
                     {n.title} <span className="text-body-xs-regular text-text-tertiary">· {n.source}</span>
@@ -4091,14 +4163,21 @@ import LayerButton from './LayerButton';
 import AgentDock from './AgentDock';
 import AgentPanel from './AgentPanel';
 import { useAgent } from './useAgent';
+import type { AgentRequest } from '@/types/pulse';
 
 function Board() {
-  const { state, dispatch } = usePulse();
+  const { state, dispatch, items } = usePulse();
   useAlertScheduler();
-  const selectedRef = useRef(state.selectedId);
-  selectedRef.current = state.selectedId;
-  const getSelected = useCallback(() => selectedRef.current, []);
-  const agent = useAgent(dispatch, getSelected);
+  const contextRef = useRef<AgentRequest['context']>({ selectedId: null });
+  useEffect(() => {
+    const sel = state.selectedId ? items.find((i) => i.id === state.selectedId) : undefined;
+    contextRef.current = {
+      selectedId: state.selectedId,
+      selected: sel ? { lng: sel.lng, lat: sel.lat, title: sel.title } : undefined,
+    };
+  });
+  const getContext = useCallback(() => contextRef.current, []);
+  const agent = useAgent(dispatch, getContext);
 
   const ask = useCallback((q: string) => {
     dispatch({ type: 'setAgentOpen', open: true });
@@ -4191,8 +4270,8 @@ export default function PulseLayout({ children }: { children: React.ReactNode })
 
 - [ ] **Step 5: 타입 검사와 테스트**
 
-Run: `npx tsc --noEmit && npm test`
-Expected: 오류 0, 전부 PASS.
+Run: `npx tsc --noEmit && npm test && npm run lint`
+Expected: 오류 0, 전부 PASS, 새 파일 lint 깨끗.
 
 - [ ] **Step 6: Commit**
 
@@ -4215,7 +4294,11 @@ Run: `git rm "src/app/(main)/map/page.tsx" "src/app/(main)/map/layout.tsx"`
 
 - [ ] **Step 2: 링크 교체**
 
-각 위치의 `'/map'`·`"/map"` 을 `'/pulse'`·`"/pulse"` 로 바꾼다 (Edit 도구로 한 곳씩). 바꾼 뒤:
+Edit 도구로 한 곳씩 바꾼다. 행선지는 두 가지다:
+- **결제 페이지**(`payment/fail` 1곳, `payment/success` 3곳)의 `/map` → **`/core`**. 옛 `/map` 은 Toss 구매 화면이었고, 구매 흐름은 `/core` 에 남아 있다 (Pulse 는 구매 시연만 한다).
+- **나머지**(로그인 `router.push`, `auth/callback` 의 `next ??`, `daily`·`explore`·`portal`·`quiz`) → **`/pulse`**.
+
+바꾼 뒤:
 
 Run: `grep -rn "'/map'\|\"/map\"" src --include=*.ts --include=*.tsx`
 Expected: 출력 없음.
@@ -4313,6 +4396,8 @@ Expected: items 50개 이상. Agent 응답에 `text`, `tool_status`, `ui_action`
 | 레이어 → 야간 불빛·구름·실제 색 | 타일이 깔린다 |
 | 피드 필터·호버 | 지도 강조 연동 |
 | 콘솔 | 오류 없음 (`/browse` 콘솔 확인) |
+| `/core` 회귀 | 그리기 도구(다각형·휴지통)가 보이고, 네트워크에 `/api/catalog/search` 요청이 나간다 (Supabase 가 죽어 있어 500 이어도 요청이 나가면 기존 동작 유지) |
+| `/map` | `/pulse` 로 넘어간다 |
 
 - [ ] **Step 4: 전후 영상 배치 맞추기**
 
@@ -4344,6 +4429,6 @@ Expected: 오류 0, 전부 PASS, 빌드 성공.
 
 ## 자체 검토 결과
 
-- **설계 대비 빠진 것**: 설계 §1 의 `/api/board/news`(GDELT)는 1단계에서 뺐다 (위 결정표). 설계 문서를 같은 커밋에서 갱신한다.
+- **설계 대비 바뀐 것**: GDELT 뉴스 라우트는 1단계에서 뺐고, 전후 영상 위치는 모서리 대신 `placement`(중심·폭)로 적는다. 둘 다 `docs/PULSE_DESIGN.md` 에 반영돼 있다.
 - **타입 일관성**: `PulseAction` 의 `focus`·`showCompare`·`showAnalysis`·`setScenes`·`setLayer` 를 대본 엔진·reducer·화면이 같은 이름으로 쓴다. `AgentCard.kind` 6종을 `AgentCards` 가 모두 처리한다.
 - **알려진 위험**: mapbox-gl 3.x 의 레이어 타입 이름(`AnyLayer` vs `LayerSpecification`), `setFog` 옵션, canvas source 옵션 — 각 태스크에 확인 방법을 적었다.
