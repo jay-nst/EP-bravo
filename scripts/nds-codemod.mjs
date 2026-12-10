@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // NDS 마이그레이션 코드모드 — Tailwind 기본 스케일로 작성된 클래스를 NDS 테마에서
 // 같은 px 로 렌더되도록 바꾼다. 규칙 정본: docs/NDS_MIGRATION.md
 //
