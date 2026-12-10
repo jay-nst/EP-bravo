@@ -2,7 +2,7 @@
 // 1단계 Agent: 대본 엔진. 질문 패턴 → 도구 호출 순서 + 사람이 다듬은 문장.
 // 도구는 실제 함수를 부르므로 카탈로그 결과·견적은 함수가 만든다 (설계 §3 1단계).
 import type { AgentEvent, AgentRequest, PulseAction } from '@/types/pulse';
-import { findItem } from '../items';
+import { findItem, STATIC_ITEMS } from '../items';
 import { findLayer } from '../layers';
 import { orderFromQuote, quoteForItem, searchImageryAt, searchImageryForItem } from './tools';
 
@@ -62,12 +62,22 @@ async function focusItem(ctx: Ctx, itemId: string, zoom = 11) {
   await ui(ctx, { type: 'focus', lng: item.lng, lat: item.lat, zoom, itemId });
 }
 
+/** 메시지에 이름(제목 첫 단어)이 나온 감시 지점. 인사이트 글은 제외 */
+function namedItem(message: string) {
+  const m = message.toLowerCase();
+  return STATIC_ITEMS.find((i) => {
+    const key = i.title.split(/\s+/)[0].toLowerCase();
+    return i.id.startsWith('wp-') && key.length >= 2 && m.includes(key);
+  });
+}
+
 const nampoOnestop: Scenario = {
   id: 'nampo-onestop',
   match: (m, c) =>
-    /남포/.test(m) ||
-    /이 변화/.test(m) ||
-    (c.selectedId === 'wp-nampo' && /(분석|주문)/.test(m)),
+    (/남포/.test(m) ||
+      c.selectedId === 'wp-nampo' ||
+      (/이 변화/.test(m) && c.selectedId === null)) &&
+    /(분석|주문|변화)/.test(m),
   run: async (ctx) => {
     const id = 'wp-nampo';
     await say(ctx, '남포 조선소로 이동해서 전후 영상부터 띄우겠습니다.');
@@ -79,10 +89,21 @@ const nampoOnestop: Scenario = {
     await ui(ctx, { type: 'setScenes', scenes });
     await ctx.emit({ type: 'card', card: { kind: 'imagery', scenes } });
     const best = scenes.find((s) => s.satellite === 'spaceeye-t') ?? scenes[0];
+    if (!best) {
+      await say(ctx, '지금은 조건에 맞는 영상을 찾지 못했습니다. 잠시 뒤에 다시 요청해 주세요.');
+      return;
+    }
     await say(ctx, `가장 최근 고해상도 영상은 ${best.acquiredAt.slice(0, 10)} SpaceEye-T 장면입니다. 이 범위로 견적을 내겠습니다.`);
     const q = await tool(ctx, 'quote_order', '견적 계산 중', () => quoteForItem(id, 'spaceeye-t'));
-    if (!q) return;
+    if (!q) {
+      await say(ctx, '견적을 계산하지 못해 주문은 진행하지 않았습니다. 잠시 뒤에 다시 요청해 주세요.');
+      return;
+    }
     await ctx.emit({ type: 'card', card: { kind: 'quote', quote: q } });
+    if (!q.valid) {
+      await say(ctx, '이 범위는 주문 조건을 채우지 못해 주문은 진행하지 않았습니다. 범위를 조정해 다시 요청해 주세요.');
+      return;
+    }
     const order = await tool(ctx, 'place_order', '주문 접수 중', () => orderFromQuote(q, ctx.now), 900);
     await ctx.emit({ type: 'card', card: { kind: 'order', order } });
     await say(ctx, '주문을 마쳤습니다. 영상이 들어오기 전에 지금 있는 영상으로 변화 탐지를 먼저 돌려 보겠습니다.');
@@ -96,7 +117,10 @@ const nampoOnestop: Scenario = {
 
 const santaRosaBurn: Scenario = {
   id: 'santa-rosa-burn',
-  match: (m, c) => /(산불|불탄|산타로사|santa rosa)/i.test(m) || (c.selectedId === 'wp-santa-rosa' && /분석/.test(m)),
+  match: (m, c) =>
+    /(산타로사|santa rosa)/i.test(m) ||
+    (/(산불|불탄)/.test(m) && (c.selectedId === null || c.selectedId === 'wp-santa-rosa')) ||
+    (c.selectedId === 'wp-santa-rosa' && /분석/.test(m)),
   run: async (ctx) => {
     const id = 'wp-santa-rosa';
     await say(ctx, '산타로사 섬으로 이동하겠습니다.');
@@ -141,7 +165,12 @@ const layers: Scenario = {
     const hit = LAYER_WORDS.find(([re]) => re.test(ctx.message));
     const layerId = hit?.[1] ?? 'truecolor';
     const def = findLayer(layerId)!;
-    await ui(ctx, { type: 'setLayer', layerId, on: true });
+    const off = /(꺼|끄|숨겨|없애)/.test(ctx.message);
+    await ui(ctx, { type: 'setLayer', layerId, on: !off });
+    if (off) {
+      await say(ctx, `${def.label} 레이어를 껐습니다.`);
+      return;
+    }
     if (def.group === 'global') await ui(ctx, { type: 'focus', lng: 127, lat: 30, zoom: 1.8 });
     else await ui(ctx, { type: 'focus', lng: 127.5, lat: 36.3, zoom: 6.2 });
     await say(ctx, `${def.label} 레이어를 켰습니다. 레이어 버튼에서 다른 레이어도 겹쳐 볼 수 있습니다.`);
@@ -150,9 +179,9 @@ const layers: Scenario = {
 
 const imagerySearch: Scenario = {
   id: 'imagery-search',
-  match: (m, c) => /영상/.test(m) && /(찾|검색|있)/.test(m) && c.selectedId !== null,
+  match: (m, c) => /영상/.test(m) && /(찾|검색|있)/.test(m) && (c.selectedId !== null || !!namedItem(m)),
   run: async (ctx) => {
-    const id = ctx.selectedId!;
+    const id = namedItem(ctx.message)?.id ?? ctx.selectedId!;
     const item = findItem(id);
     const title = item?.title ?? ctx.selected?.title;
     if (!item && !ctx.selected) {
@@ -168,6 +197,16 @@ const imagerySearch: Scenario = {
   },
 };
 
+const namedFocus: Scenario = {
+  id: 'named-focus',
+  match: (m) => !!namedItem(m),
+  run: async (ctx) => {
+    const item = namedItem(ctx.message)!;
+    await focusItem(ctx, item.id, 10);
+    await say(ctx, `${item.title}: ${item.summary}`);
+  },
+};
+
 const fallback: Scenario = {
   id: 'fallback',
   match: () => true,
@@ -178,7 +217,7 @@ const fallback: Scenario = {
 };
 
 // 순서가 우선순위다
-const SCENARIOS: Scenario[] = [nampoOnestop, santaRosaBurn, hormuzBrief, imagerySearch, layers, fallback];
+const SCENARIOS: Scenario[] = [nampoOnestop, santaRosaBurn, hormuzBrief, imagerySearch, layers, namedFocus, fallback];
 
 export function pickScenario(message: string, ctx: { selectedId: string | null }): Scenario {
   return SCENARIOS.find((s) => s.match(message, ctx))!;

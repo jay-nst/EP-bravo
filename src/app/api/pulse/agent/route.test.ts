@@ -25,6 +25,18 @@ describe('POST /api/pulse/agent', () => {
     expect(res.status).toBe(400);
   });
 
+  it('body 가 null 이면 400', async () => {
+    const res = await POST(req(null, '10.0.0.4'));
+    expect(res.status).toBe(400);
+  });
+
+  it('selectedId 가 문자열이 아니면 null 로 보고 계속 진행', async () => {
+    const res = await POST(req({ message: '안녕하세요', context: { selectedId: { a: 1 } } }, '10.0.0.5'));
+    expect(res.status).toBe(200);
+    const { events } = parseSseBuffer(await res.text());
+    expect(events.at(-1)).toEqual({ type: 'done' });
+  }, 20_000);
+
   it('분당 10회를 넘으면 429', async () => {
     let last = 200;
     for (let i = 0; i < 11; i++) {

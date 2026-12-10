@@ -21,6 +21,13 @@ describe('pickScenario', () => {
     ['야간 불빛 보여줘', null, 'layers'],
     ['이 지역 최근 영상 찾아줘', 'wp-busan', 'imagery-search'],
     ['안녕하세요', null, 'fallback'],
+    ['남포 영상 찾아줘', null, 'imagery-search'],
+    ['남포 조선소 보여줘', null, 'named-focus'],
+    ['남포 위치 알려줘', null, 'named-focus'],
+    ['이 변화 분석해줘', 'wp-busan', 'fallback'],
+    ['이 산불 영상 찾아줘', 'eonet-123', 'imagery-search'],
+    ['이 산불 분석해줘', 'eonet-123', 'fallback'],
+    ['구름 레이어 꺼줘', null, 'layers'],
   ])('%s → %s', (msg, sel, expected) => {
     expect(pickScenario(msg, { selectedId: sel }).id).toBe(expected);
   });
@@ -52,6 +59,24 @@ describe('runAgent', () => {
   it('레이어: setLayer ui_action', async () => {
     const ev = await collect('구름 레이어 켜줘');
     expect(ev.some((e) => e.type === 'ui_action' && e.action.type === 'setLayer' && e.action.layerId === 'clouds')).toBe(true);
+  });
+
+  it('레이어 끄기: setLayer on:false', async () => {
+    const ev = await collect('구름 레이어 꺼줘');
+    expect(ev.some((e) => e.type === 'ui_action' && e.action.type === 'setLayer' && e.action.layerId === 'clouds' && e.action.on === false)).toBe(true);
+    expect(ev.some((e) => e.type === 'ui_action' && e.action.type === 'setLayer' && e.action.on === true)).toBe(false);
+  });
+
+  it('남포 위치만 물으면 주문하지 않고 이동·요약만', async () => {
+    const ev = await collect('남포 위치 알려줘');
+    expect(ev.some((e) => e.type === 'ui_action' && e.action.type === 'focus')).toBe(true);
+    expect(ev.some((e) => e.type === 'card' && (e.card.kind === 'quote' || e.card.kind === 'order'))).toBe(false);
+  });
+
+  it('남포 영상 찾기: 선택 없이도 영상 카드만', async () => {
+    const ev = await collect('남포 영상 찾아줘');
+    expect(ev.some((e) => e.type === 'card' && e.card.kind === 'imagery')).toBe(true);
+    expect(ev.some((e) => e.type === 'card' && e.card.kind === 'order')).toBe(false);
   });
 
   it('선택 항목 기준 영상 검색', async () => {
