@@ -42,6 +42,10 @@ interface EarthMapProps {
   initialStyle?: MapStyleId;
   center?: [number, number];
   zoom?: number;
+  /** true 면 Supabase 카탈로그 검색·footprint 표시를 하지 않는다 (Pulse 등) */
+  disableCatalogSearch?: boolean;
+  /** 지도 투영. 지정하지 않으면 Mapbox 기본 */
+  projection?: 'mercator' | 'globe';
 }
 
 function applyStyleOverridesFor(styleId: MapStyleId, map: mapboxgl.Map) {
@@ -65,6 +69,8 @@ export default function EarthMap({
   initialStyle,
   center: initialCenter,
   zoom: initialZoom,
+  disableCatalogSearch = false,
+  projection,
 }: EarthMapProps) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
@@ -165,7 +171,7 @@ export default function EarthMap({
 
   // Update catalog footprints on map
   useEffect(() => {
-    if (!map.current || !isLoaded) return;
+    if (!map.current || !isLoaded || disableCatalogSearch) return;
 
     const sourceId = 'catalog-footprints';
     const layerId = 'catalog-footprints-fill';
@@ -248,7 +254,7 @@ export default function EarthMap({
         if (map.current) map.current.getCanvas().style.cursor = '';
       });
     }
-  }, [catalogItems, selectedItemId, isLoaded, onCatalogSelect]);
+  }, [catalogItems, selectedItemId, isLoaded, onCatalogSelect, disableCatalogSearch]);
 
   useEffect(() => {
     if (!mapContainer.current || map.current) return;
@@ -267,6 +273,7 @@ export default function EarthMap({
       style: MAP_STYLES[styleId].url,
       center: initialCenter ?? [127.0, 37.5],
       zoom: initialZoom ?? 6,
+      ...(projection ? { projection } : {}),
       ...(hideControls ? { attributionControl: false, interactive: true } : {}),
     });
 
@@ -293,7 +300,7 @@ export default function EarthMap({
       map.current.on('draw.create', handleDrawUpdate);
       map.current.on('draw.update', handleDrawUpdate);
       map.current.on('draw.delete', () => onAoiChange?.(null));
-      map.current.on('moveend', handleMapMove);
+      if (!disableCatalogSearch) map.current.on('moveend', handleMapMove);
     }
 
     return () => {
@@ -320,8 +327,8 @@ export default function EarthMap({
   }, [mapStyleId, isLoaded, onMapReady]);
 
   useEffect(() => {
-    if (isLoaded) searchCatalog();
-  }, [isLoaded, searchCatalog]);
+    if (isLoaded && !disableCatalogSearch) searchCatalog();
+  }, [isLoaded, searchCatalog, disableCatalogSearch]);
 
   return (
     <div className="relative w-full h-full">
