@@ -1,0 +1,26 @@
+// src/lib/pulse/palette.test.ts
+import { describe, it, expect } from 'vitest';
+import { PALETTES, paletteFromParam, itemColor } from './palette';
+
+describe('palette', () => {
+  it('후보 3개, 모든 키가 #rrggbb', () => {
+    expect(Object.keys(PALETTES)).toEqual(['a', 'b', 'c']);
+    for (const p of Object.values(PALETTES)) {
+      for (const v of [p.high, p.medium, p.low, p.watchpoint, p.insight, p.alert, p.analysis, p.scene]) {
+        expect(v).toMatch(/^#[0-9a-f]{6}$/i);
+      }
+    }
+  });
+  it('알 수 없는 값은 a', () => {
+    expect(paletteFromParam(null).id).toBe('a');
+    expect(paletteFromParam('zzz').id).toBe('a');
+    expect(paletteFromParam('c').id).toBe('c');
+  });
+  it('항목 색: 사건은 심각도, 감시 지점·Insight 는 고유색', () => {
+    const p = PALETTES.a;
+    expect(itemColor(p, 'event', 'high')).toBe(p.high);
+    expect(itemColor(p, 'event', undefined)).toBe(p.low);
+    expect(itemColor(p, 'watchpoint', 'high')).toBe(p.watchpoint);
+    expect(itemColor(p, 'insight', undefined)).toBe(p.insight);
+  });
+});
