@@ -24,6 +24,7 @@ export default function CompareOverlay({ map, styleSeq }: { map: mapboxgl.Map; s
   const { state, dispatch } = usePulse();
   const item = useItem(state.compareId);
   const [ratio, setRatio] = useState(0.5);
+  const ratioRef = useRef(0.5);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgs = useRef<{ before: HTMLImageElement; after: HTMLImageElement } | null>(null);
   const compare = item?.compare;
@@ -40,16 +41,20 @@ export default function CompareOverlay({ map, styleSeq }: { map: mapboxgl.Map; s
       imgs.current = { before, after };
       canvas.width = after.naturalWidth;
       canvas.height = after.naturalHeight;
-      draw(canvas, before, after, 0.5);
+      draw(canvas, before, after, ratioRef.current);
       if (!map.getSource(SRC)) {
-        map.addSource(SRC, { type: 'canvas', canvas, coordinates: cornersFromPlacement(placement), animate: true });
+        map.addSource(SRC, { type: 'canvas', canvas, coordinates: cornersFromPlacement(placement), animate: false });
       }
       if (!map.getLayer(LAYER)) {
-        map.addLayer({ id: LAYER, type: 'raster', source: SRC, paint: { 'raster-fade-duration': 300 } }, map.getLayer(LYR.analysisFill) ? LYR.analysisFill : undefined);
+        // 산불 심각도 오버레이가 사진 위에 오도록 분석 레이어 아래에 둔다
+        const beforeId = map.getLayer(LYR.analysisImage) ? LYR.analysisImage : map.getLayer(LYR.analysisFill) ? LYR.analysisFill : undefined;
+        map.addLayer({ id: LAYER, type: 'raster', source: SRC, paint: { 'raster-fade-duration': 300 } }, beforeId);
       }
+      refreshCanvas(map);
     }).catch(() => { /* 이미지가 없으면 오버레이 없이 진행 */ });
     return () => {
       cancelled = true;
+      if (!map.getStyle()) return; // map.remove() 이후에는 정리할 것이 없다
       if (map.getLayer(LAYER)) map.removeLayer(LAYER);
       if (map.getSource(SRC)) map.removeSource(SRC);
       imgs.current = null;
@@ -57,8 +62,12 @@ export default function CompareOverlay({ map, styleSeq }: { map: mapboxgl.Map; s
   }, [map, compare, placement, styleSeq]);
 
   useEffect(() => {
-    if (canvasRef.current && imgs.current) draw(canvasRef.current, imgs.current.before, imgs.current.after, ratio);
-  }, [ratio]);
+    ratioRef.current = ratio;
+    if (canvasRef.current && imgs.current) {
+      draw(canvasRef.current, imgs.current.before, imgs.current.after, ratio);
+      refreshCanvas(map);
+    }
+  }, [map, ratio]);
 
   if (!compare) return null;
 
@@ -69,9 +78,9 @@ export default function CompareOverlay({ map, styleSeq }: { map: mapboxgl.Map; s
       {!placement && (
         <div className="relative mb-12 aspect-[3/2] w-full overflow-hidden rounded-sm">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={compare.after.url} alt={`${item?.title} 이후`} className="absolute inset-0 h-full w-full object-cover" />
+          <img src={compare.after.url} alt={`${item?.title} 이후`} className="absolute inset-0 h-full w-full object-contain" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={compare.before.url} alt={`${item?.title} 이전`} className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: `inset(0 ${100 - ratio * 100}% 0 0)` }} />
+          <img src={compare.before.url} alt={`${item?.title} 이전`} className="absolute inset-0 h-full w-full object-contain" style={{ clipPath: `inset(0 ${100 - ratio * 100}% 0 0)` }} />
         </div>
       )}
       <div className="flex items-center gap-12">
@@ -90,6 +99,15 @@ export default function CompareOverlay({ map, styleSeq }: { map: mapboxgl.Map; s
       <p className="mt-6 text-body-xs-regular text-text-tertiary">{compare.credit}</p>
     </div>
   );
+}
+
+/** animate:false 캔버스는 한 프레임만 play 해서 텍스처를 다시 올린다 */
+function refreshCanvas(map: mapboxgl.Map) {
+  const s = map.getSource(SRC) as mapboxgl.CanvasSource | undefined;
+  s?.play();
+  requestAnimationFrame(() => {
+    if (map.getStyle()) (map.getSource(SRC) as mapboxgl.CanvasSource | undefined)?.pause();
+  });
 }
 
 /** 왼쪽은 이전, 오른쪽은 이후 */

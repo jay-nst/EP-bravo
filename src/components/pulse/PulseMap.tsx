@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import type mapboxgl from 'mapbox-gl';
 import { Spinner } from '@naraspace-technology/nds/components';
 import { usePulse } from './PulseContext';
+import { findItem } from '@/lib/pulse/items';
 import { addPulseLayers, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJSON, SRC_ANALYSIS, SRC_ANALYSIS_IMAGE, SRC_ITEMS, SRC_SCENES } from '@/lib/pulse/map-layers';
 import { startRingPulse } from '@/lib/pulse/pulse-animation';
 import { PULSE_LAYERS, setLayerVisible } from '@/lib/pulse/layers';
@@ -41,12 +42,16 @@ export default function PulseMap() {
   const lastInteraction = useRef(0);
   useEffect(() => { lastInteraction.current = Date.now(); }, []);
   const loadedLayerData = useRef<Set<string>>(new Set());
+  const spinActive = useRef(false);
+  const hoveredId = useRef<string | null>(null);
 
   // 스타일 전환 때마다 다시 불린다 — 모든 add 는 멱등
   const onMapReady = useCallback((m: mapboxgl.Map) => {
     mapRef.current = m;
     m.setFog({ color: 'rgb(12,14,20)', 'high-color': 'rgb(30,40,70)', 'horizon-blend': 0.06, 'space-color': 'rgb(6,7,10)', 'star-intensity': 0.35 });
-    for (const def of PULSE_LAYERS) def.add(m, undefined);
+    // 위성·한국 레이어는 지도 라벨 아래에 둔다
+    const beforeId = m.getStyle()?.layers.find((l) => l.type === 'symbol')?.id;
+    for (const def of PULSE_LAYERS) def.add(m, beforeId);
     addPulseLayers(m, paletteRef.current);
     loadedLayerData.current.clear();
     setMap(m);
@@ -66,16 +71,21 @@ export default function PulseMap() {
       const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates;
       dispatch({ type: 'focus', lng, lat, zoom: m.getZoom() + 2 });
     });
-    m.on('mouseenter', LYR.points, (e) => {
+    m.on('mousemove', LYR.points, (e) => {
       m.getCanvas().style.cursor = 'pointer';
-      dispatch({ type: 'hover', id: (e.features?.[0]?.properties?.id as string) ?? null });
+      const id = (e.features?.[0]?.properties?.id as string) ?? null;
+      if (id === hoveredId.current) return;
+      hoveredId.current = id;
+      dispatch({ type: 'hover', id });
     });
     m.on('mouseleave', LYR.points, () => {
       m.getCanvas().style.cursor = '';
+      hoveredId.current = null;
       dispatch({ type: 'hover', id: null });
     });
     const touch = () => {
       lastInteraction.current = Date.now();
+      spinActive.current = false;
       if (stateRef.current.spinning) dispatch({ type: 'setSpinning', spinning: false });
     };
     m.on('mousedown', touch);
@@ -125,9 +135,12 @@ export default function PulseMap() {
   // 지구본 회전
   useEffect(() => {
     if (!map || !state.spinning) return;
-    let stopped = false;
+    // 동작 줄이기: easeTo 가 즉시 끝나 moveend 가 재귀하므로 회전하지 않는다
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    spinActive.current = true;
+    let raf = 0;
     const spin = () => {
-      if (stopped) return;
+      if (!spinActive.current) return;
       const c = map.getCenter();
       // 확대된 상태에서 회전을 다시 시작하면 먼저 지구본 크기로 물러난다
       if (map.getZoom() > 3) {
@@ -136,9 +149,18 @@ export default function PulseMap() {
       }
       map.easeTo({ center: [c.lng - 4, c.lat], duration: 1000, easing: (n) => n });
     };
-    map.on('moveend', spin);
+    // moveend 안에서 바로 easeTo 하지 않고 다음 프레임에 이어간다
+    const onMoveEnd = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(spin);
+    };
+    map.on('moveend', onMoveEnd);
     spin();
-    return () => { stopped = true; map.off('moveend', spin); };
+    return () => {
+      spinActive.current = false;
+      cancelAnimationFrame(raf);
+      map.off('moveend', onMoveEnd);
+    };
   }, [map, state.spinning]);
 
   // 조작이 없으면 다시 회전
@@ -161,7 +183,7 @@ export default function PulseMap() {
   useEffect(() => {
     if (!map) return;
     const a = state.analysis;
-    const item = a ? items.find((i) => i.id === a.itemId) : undefined;
+    const item = a ? findItem(a.itemId) : undefined;
     const placement = item?.compare?.placement;
     if (map.getLayer(LYR.analysisImage)) map.removeLayer(LYR.analysisImage);
     if (map.getSource(SRC_ANALYSIS_IMAGE)) map.removeSource(SRC_ANALYSIS_IMAGE);
@@ -173,7 +195,7 @@ export default function PulseMap() {
       map.addSource(SRC_ANALYSIS_IMAGE, { type: 'image', url: item.analysis.overlayUrl, coordinates: corners });
       map.addLayer({ id: LYR.analysisImage, type: 'raster', source: SRC_ANALYSIS_IMAGE, paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 400 } }, LYR.analysisFill);
     }
-  }, [map, state.analysis, items, styleSeq]);
+  }, [map, state.analysis, styleSeq]);
 
   return (
     <div className="absolute inset-0">
