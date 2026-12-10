@@ -55,8 +55,8 @@
 2. 누르면 지구본이 남포로 날아가 확대. 지도 위에 **EP 영상 전후 비교 슬라이더**가 깔린다 (북한 조선소 인터랙티브의 실제 EP 영상, 2025-04-25 ↔ 2026-04-30). 관련 Insight "북한 5대 조선소 변화" 카드가 붙는다.
 3. 추천 질문 칩 "이 변화 분석하고 최신 영상 주문해줘" → Agent 가 영상 검색(EP 카탈로그 결과 카드) → 견적 → 주문 완료 → 변화 탐지 결과(새 선박 위치 상자)를 지도에 그린다.
 
-**B. 산불**
-1. 산불 사건을 누르면 산타로사 전후 영상(`public/climate/santa-rosa-*.jpg`)이 지도에 깔린다.
+**B. 산불 (산타로사 섬)**
+1. 산타로사 섬 산불(2026-05-15 ~ 06-04)은 EONET 실시간 사건에 잡히지 않으므로 `watchpoints` 의 정적 항목(category `wildfire`)으로 두고, 알림 대본에도 넣는다. 알림이나 지도 점을 누르면 전후 영상(`public/climate/santa-rosa-*.jpg`)이 지도에 깔린다.
 2. Agent 에게 "불탄 면적 분석해줘" → 피해 심각도 지도(`santa-rosa-severity.jpg`) 오버레이 + 면적·심각도 요약 카드.
 
 나머지 감시 지점(신포·마양도·청진·라진 등)은 전후 영상과 Insight 연결까지 보여주고, Agent 원스톱 대본은 A·B 두 건만 만든다.
@@ -126,9 +126,10 @@ EONET 이벤트가 여러 좌표를 가지면 가장 최근 좌표를 쓴다.
 
 ### 전후 비교 오버레이
 
-- 지도 위에 두 장의 이미지를 Mapbox image source 로 깔고, 슬라이더로 위쪽 이미지를 잘라 보여준다.
+- Mapbox 는 래스터 레이어를 화면의 선을 따라 자를 수 없다. 그래서 **canvas source 하나**를 영상 네 모서리 좌표에 깔고, 슬라이더가 움직일 때마다 캔버스에 전·후 영상을 슬라이더 위치에서 나눠 다시 그린다. 지도 하나로 끝나고 지구본 투영에서도 동작한다.
 - 각 영상의 네 모서리 좌표는 감시 지점 데이터에 적는다 (계획 단계에서 영상마다 맞춤).
 - 좌표 맞춤이 어긋나 보이는 영상은 지도에 고정된 떠 있는 패널 슬라이더로 대신한다.
+- S3 원본 PNG 가 장당 약 8MB 다. 발표 중 멈춤이 없도록 **작게 줄인 사본을 `public/board/` 에 두고**, 알림이 뜨는 순간 미리 불러온다. S3 이미지는 CORS `*` 라 캔버스에 그릴 수 있다.
 
 ### 상태 — `BoardContext` (Context + useReducer)
 
@@ -158,6 +159,13 @@ type BoardItem = {
     satellite: string;
   };
   fallbackNews?: NewsArticle[];   // GDELT 실패 시
+  analysis?: {                    // run_analysis 가 읽는 결과
+    type: 'change-detection' | 'burn-area';
+    boxes?: GeoJSON.FeatureCollection;   // 변화 탐지 상자 (남포)
+    overlayUrl?: string;                 // 심각도 이미지 (산타로사)
+    summary: string;
+    stats: { label: string; value: string }[];   // 예: 불탄 면적 7,428.8 ha, 고강도 2,480.1 ha
+  };
 };
 
 type BoardAlert = { id: string; itemId: string; message: string; delaySec: number };
@@ -195,7 +203,7 @@ type ImageryScene = {
 
 - 화면 도구는 `ui_action` 신호로 내려가고, 모델에게는 즉시 `{ ok: true }`. `ui_action` payload 는 `BoardContext` reducer 액션 그대로.
 - `focus_map` 은 reducer 상태 변경을 지도 effect 가 받아 `flyTo` 로 옮긴다.
-- 분석 결과: `change-detection` 은 감시 지점 데이터에 적어 둔 상자 좌표를 그린다. `burn-area` 는 심각도 이미지를 오버레이한다.
+- 분석 결과: `run_analysis` 는 항목의 `analysis` 필드를 읽는다. `change-detection` 은 `boxes` 를 그리고, `burn-area` 는 `overlayUrl` 을 `compare.corners` 위치에 오버레이한다. 요약 카드는 `summary`·`stats`.
 
 ### 스트리밍 신호 (SSE, 한 줄당 JSON 하나)
 
