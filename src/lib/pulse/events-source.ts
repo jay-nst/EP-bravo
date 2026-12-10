@@ -7,6 +7,7 @@ import eonetSnapshot from './__fixtures__/eonet-open.json';
 const USGS_URL = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson';
 const EONET_URL = 'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=30';
 const TTL_MS = 5 * 60_000;
+const RETRY_MS = 60_000;
 const TIMEOUT_MS = 8_000;
 
 interface CacheEntry { items: BoardItem[]; fetchedAt: number }
@@ -42,7 +43,9 @@ async function loadSource(
     cache[key] = { items, fetchedAt: now };
     return items;
   } catch {
-    return hit?.items ?? snapshot();
+    const items = hit?.items ?? snapshot();
+    cache[key] = { items, fetchedAt: now - TTL_MS + RETRY_MS };
+    return items;
   }
 }
 

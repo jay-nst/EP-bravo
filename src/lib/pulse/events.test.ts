@@ -67,6 +67,13 @@ describe('normalizeUsgs', () => {
     old.features[0].properties.time = NOW - 48 * 3_600_000;
     expect(normalizeUsgs(old, NOW)[0].active).toBe(false);
   });
+  it('규모가 null 이면 0 으로 취급한다', () => {
+    const nul = structuredClone(usgsOne);
+    nul.features[0].properties.mag = null;
+    const [item] = normalizeUsgs(nul, NOW);
+    expect(item.title).toBe('M0.0 지진');
+    expect(item.severity).toBe('low');
+  });
   it('실제 응답 전체가 유효한 좌표로 변환된다', () => {
     const items = normalizeUsgs(usgsFixture as UsgsFeed, NOW);
     expect(items.length).toBe((usgsFixture as UsgsFeed).features.length);
@@ -100,6 +107,39 @@ describe('normalizeEonet', () => {
     const ice = structuredClone(eonetOne);
     ice.events[0].categories = [{ id: 'seaLakeIce', title: 'Sea and Lake Ice' }];
     expect(normalizeEonet(ice)[0]).toMatchObject({ category: 'sea-ice', severity: 'low' });
+  });
+  it('geometry 가 역순이어도 가장 최근 지점을 쓴다', () => {
+    const rev = structuredClone(eonetOne);
+    rev.events[0].geometry.reverse();
+    const [item] = normalizeEonet(rev);
+    expect(item).toMatchObject({ lng: 78.9, lat: 1.4, occurredAt: '2026-12-09T06:00:00Z' });
+  });
+  it('Polygon 은 닫힘 꼭짓점을 빼고 평균한다', () => {
+    const poly = structuredClone(eonetOne);
+    poly.events[0].geometry = [{
+      date: '2026-12-09T06:00:00Z', type: 'Polygon',
+      coordinates: [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]]],
+    }];
+    const [item] = normalizeEonet(poly);
+    expect(item.lng).toBe(2);
+    expect(item.lat).toBe(2);
+  });
+  it('EONET earthquakes 는 USGS 와 중복이라 제외한다', () => {
+    const eq = structuredClone(eonetOne);
+    eq.events[0].categories = [{ id: 'earthquakes', title: 'Earthquakes' }];
+    expect(normalizeEonet(eq)).toEqual([]);
+  });
+  it('dustHaze/drought/landslides 는 전용 분류로 매핑한다', () => {
+    const cases: [string, string, string][] = [
+      ['dustHaze', 'dust-haze', 'low'],
+      ['drought', 'drought', 'low'],
+      ['landslides', 'landslide', 'medium'],
+    ];
+    for (const [id, category, severity] of cases) {
+      const e = structuredClone(eonetOne);
+      e.events[0].categories = [{ id, title: id }];
+      expect(normalizeEonet(e)[0]).toMatchObject({ category, severity });
+    }
   });
   it('실제 응답 전체 변환', () => {
     const items = normalizeEonet(eonetFixture as EonetResponse);

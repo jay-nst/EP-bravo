@@ -4,7 +4,7 @@ import type { BoardItem, Severity } from '@/types/pulse';
 export interface UsgsFeed {
   features: {
     id: string;
-    properties: { mag: number; place: string; time: number; url: string; alert: string | null };
+    properties: { mag: number | null; place: string; time: number; url: string; alert: string | null };
     geometry: { type: 'Point'; coordinates: number[] };
   }[];
 }
@@ -37,7 +37,8 @@ export function severityFromMagnitude(mag: number, alert: string | null): Severi
 
 export function normalizeUsgs(feed: UsgsFeed, now: number): BoardItem[] {
   return feed.features.map((f) => {
-    const { mag, place, time, url, alert } = f.properties;
+    const { place, time, url, alert } = f.properties;
+    const mag = f.properties.mag ?? 0;
     const [lng, lat] = f.geometry.coordinates;
     return {
       id: `usgs-${f.id}`,
@@ -61,11 +62,15 @@ const EONET_CATEGORY: Record<string, { category: string; severity: Severity }> =
   volcanoes: { category: 'volcano', severity: 'high' },
   floods: { category: 'flood', severity: 'medium' },
   seaLakeIce: { category: 'sea-ice', severity: 'low' },
+  dustHaze: { category: 'dust-haze', severity: 'low' },
+  drought: { category: 'drought', severity: 'low' },
+  landslides: { category: 'landslide', severity: 'medium' },
 };
 
 function pointOf(g: EonetGeometry): [number, number] {
   if (g.type === 'Point') return g.coordinates as [number, number];
-  const ring = (g.coordinates as number[][][])[0];
+  const full = (g.coordinates as number[][][])[0];
+  const ring = full.length > 1 ? full.slice(0, -1) : full;
   const lng = ring.reduce((s, p) => s + p[0], 0) / ring.length;
   const lat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
   return [lng, lat];
@@ -73,7 +78,7 @@ function pointOf(g: EonetGeometry): [number, number] {
 
 export function normalizeEonet(resp: EonetResponse): BoardItem[] {
   return resp.events
-    .filter((e) => e.geometry.length > 0)
+    .filter((e) => e.geometry.length > 0 && e.categories[0]?.id !== 'earthquakes')
     .map((e) => {
       const latest = [...e.geometry].sort((a, b) => a.date.localeCompare(b.date)).at(-1)!;
       const [lng, lat] = pointOf(latest);

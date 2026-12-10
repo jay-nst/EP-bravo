@@ -38,9 +38,25 @@ describe('loadEvents', () => {
   it('새로 받기에 실패하면 마지막 성공 값을 유지한다', async () => {
     const t = Date.parse('2026-12-10T06:00:00Z');
     vi.stubGlobal('fetch', vi.fn((url: string) => okJson(url.includes('usgs') ? usgsFixture : eonetFixture)));
+    const smallUsgs = { ...usgsFixture, features: usgsFixture.features.slice(0, 3) };
+    vi.stubGlobal('fetch', vi.fn((url: string) => okJson(url.includes('usgs') ? smallUsgs : eonetFixture)));
     const first = await loadEvents(t);
+    expect(first.items.length).toBe(3 + eonetFixture.events.length);
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('x', { status: 500 }))));
     const second = await loadEvents(t + 10 * 60_000);
-    expect(second.items.length).toBe(first.items.length);
+    expect(second.items.map((i) => i.id)).toEqual(first.items.map((i) => i.id));
+    expect(second.items.length).toBe(3 + eonetFixture.events.length);
+  });
+
+  it('실패하면 1분 뒤에 다시 시도한다 (매 요청마다 재시도하지 않는다)', async () => {
+    const t = Date.parse('2026-12-10T06:00:00Z');
+    const fetchMock = vi.fn(() => Promise.reject(new Error('network')));
+    vi.stubGlobal('fetch', fetchMock);
+    await loadEvents(t);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await loadEvents(t + 30_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await loadEvents(t + 61_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });
