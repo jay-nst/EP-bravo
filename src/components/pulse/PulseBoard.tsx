@@ -37,10 +37,9 @@ function Board() {
   const lastDraft = useRef(0);
   useEffect(() => {
     const d = state.agentDraft;
-    if (d && d.seq !== lastDraft.current) {
-      lastDraft.current = d.seq;
-      agent.send(d.text);
-    }
+    if (!d || d.seq === lastDraft.current || agent.busy) return;
+    lastDraft.current = d.seq;
+    agent.send(d.text);
   }, [state.agentDraft, agent]);
 
   const agentVisible = state.agentOpen || state.agentPinned;
@@ -50,7 +49,7 @@ function Board() {
       <PulseMap />
       <div className="pointer-events-none absolute inset-0 flex flex-col gap-12 p-16">
         <div className="flex items-start justify-between gap-12">
-          <div className="flex items-start gap-12">
+          <div className="flex min-w-0 items-start gap-12">
             <LayerButton />
             <MetricsStrip />
           </div>

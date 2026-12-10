@@ -10,8 +10,11 @@ import { usePulse } from './PulseContext';
 export default function AgentPanel({ messages, busy, onSend }: { messages: AgentMessage[]; busy: boolean; onSend: (q: string) => void }) {
   const { state, dispatch } = usePulse();
   const [text, setText] = useState('');
-  const bottom = useRef<HTMLDivElement>(null);
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = list.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages]);
 
   return (
     <aside className="pointer-events-auto flex h-full w-380 flex-col rounded-md bg-bg-secondary/92 shadow-6 backdrop-blur-md inset-ring-1 inset-ring-border-tertiary">
@@ -28,7 +31,7 @@ export default function AgentPanel({ messages, busy, onSend }: { messages: Agent
           )}
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-16 py-12">
+      <div ref={list} aria-live="polite" className="flex-1 overflow-y-auto overscroll-contain px-16 py-12">
         {messages.map((m) => (
           <div key={m.id} className={`mb-16 ${m.role === 'user' ? 'text-right' : ''}`}>
             {m.role === 'user' ? (
@@ -39,15 +42,14 @@ export default function AgentPanel({ messages, busy, onSend }: { messages: Agent
                 {m.status && (
                   <p className="mt-6 flex items-center gap-6 text-body-xs-regular text-text-tertiary"><Spinner size="sm" aria-label={m.status} />{m.status}</p>
                 )}
-                <AgentCards cards={m.cards} onAsk={onSend} />
+                <AgentCards cards={m.cards} onAsk={onSend} busy={busy} />
               </>
             )}
           </div>
         ))}
-        <div ref={bottom} />
       </div>
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text); setText(''); } }} className="flex gap-8 border-t border-border-tertiary p-12">
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="이어서 물어보세요" aria-label="Agent 에게 질문"
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="이어서 물어보세요" aria-label="Agent에게 질문" autoFocus
           className="min-w-0 flex-1 rounded-sm bg-bg-primary px-12 py-8 text-body-sm-regular text-text-primary outline-none placeholder:text-text-tertiary" />
         <button type="submit" disabled={busy || !text.trim()} className="rounded-sm bg-bg-interactive-primary px-12 py-8 text-body-sm-medium text-text-inverse disabled:opacity-40">보내기</button>
       </form>

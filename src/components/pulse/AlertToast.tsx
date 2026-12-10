@@ -49,7 +49,7 @@ export default function AlertToast() {
   };
 
   return (
-    <div role="status" className="pointer-events-auto flex w-[min(440px,calc(100vw-32px))] items-center gap-12 rounded-md bg-bg-secondary/95 px-16 py-12 shadow-6 backdrop-blur-md inset-ring-1 inset-ring-border-tertiary animate-in fade-in slide-in-from-top-2">
+    <div role="status" className="pointer-events-auto flex w-[min(440px,calc(100vw-32px))] items-center gap-12 rounded-md bg-bg-secondary/95 px-16 py-12 shadow-6 backdrop-blur-md inset-ring-1 inset-ring-border-tertiary animate-in fade-in slide-in-from-top-8">
       <span className="size-10 shrink-0 animate-pulse rounded-full" style={{ background: palette.alert }} />
       <p className="min-w-0 flex-1 text-body-sm-medium text-text-primary">{alert.message}</p>
       <button type="button" onClick={open} className="shrink-0 rounded-sm bg-bg-primary px-12 py-6 text-body-sm-medium text-text-interactive-primary">

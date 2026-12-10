@@ -7,7 +7,7 @@ import { fmtNum } from '@/lib/format';
 
 const CARD = 'rounded-sm bg-bg-primary p-12';
 
-export default function AgentCards({ cards, onAsk }: { cards: AgentCard[]; onAsk: (q: string) => void }) {
+export default function AgentCards({ cards, onAsk, busy }: { cards: AgentCard[]; onAsk: (q: string) => void; busy: boolean }) {
   const { state, dispatch } = usePulse();
   return (
     <div className="mt-8 flex flex-col gap-8">
@@ -85,7 +85,7 @@ export default function AgentCards({ cards, onAsk }: { cards: AgentCard[]; onAsk
             return (
               <div key={i} className="flex flex-col gap-6">
                 {c.questions.map((q) => (
-                  <button key={q} type="button" onClick={() => onAsk(q)} className="rounded-sm bg-bg-primary px-12 py-8 text-left text-body-sm-regular text-text-interactive-primary">
+                  <button key={q} type="button" disabled={busy} onClick={() => onAsk(q)} className="rounded-sm bg-bg-primary px-12 py-8 text-left text-body-sm-regular text-text-interactive-primary disabled:opacity-40">
                     {q}
                   </button>
                 ))}

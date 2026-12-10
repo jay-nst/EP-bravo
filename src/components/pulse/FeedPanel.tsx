@@ -70,13 +70,13 @@ export default function FeedPanel() {
       </div>
       <div className="flex gap-4 overflow-x-auto px-12 py-8">
         {FILTERS.map((f) => (
-          <button key={f.id} type="button" onClick={() => dispatch({ type: 'setFeedFilter', filter: f.id })}
+          <button key={f.id} type="button" aria-pressed={state.feedFilter === f.id} onClick={() => dispatch({ type: 'setFeedFilter', filter: f.id })}
             className={`shrink-0 rounded-sm px-10 py-6 text-body-xs-regular font-medium ${state.feedFilter === f.id ? 'bg-bg-primary text-text-interactive-primary' : 'text-text-tertiary'}`}>
             {f.label}
           </button>
         ))}
       </div>
-      <ul className="flex-1 overflow-y-auto px-8 pb-8">
+      <ul className="flex-1 overflow-y-auto overscroll-contain px-8 pb-8">
         {rows.map(({ key, item, alert }) => item && (
           <li key={key}>
             <button type="button" onClick={() => open(item)}

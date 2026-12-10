@@ -1,7 +1,7 @@
 // src/components/pulse/useAgent.ts
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentCard, AgentEvent, AgentRequest, PulseAction } from '@/types/pulse';
 import { parseSseBuffer } from '@/lib/pulse/agent/sse';
 
@@ -17,6 +17,9 @@ export function useAgent(dispatch: (a: PulseAction) => void, getContext: () => A
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
+  const busyRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const patchLast = useCallback((fn: (m: AgentMessage) => AgentMessage) => {
     setMessages((prev) => prev.length ? [...prev.slice(0, -1), fn(prev[prev.length - 1])] : prev);
@@ -35,7 +38,10 @@ export function useAgent(dispatch: (a: PulseAction) => void, getContext: () => A
 
   const send = useCallback(async (text: string) => {
     const message = text.trim();
-    if (!message || busy) return;
+    if (!message || busyRef.current) return;
+    busyRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setBusy(true);
     setMessages((prev) => [
       ...prev,
@@ -47,9 +53,16 @@ export function useAgent(dispatch: (a: PulseAction) => void, getContext: () => A
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ message, context: getContext() }),
+        signal: controller.signal,
       });
       if (!res.ok || !res.body) {
-        handle({ type: 'error', message: String(res.status) });
+        if (res.status === 429) {
+          patchLast((m) => ({ ...m, text: `${m.text}
+
+요청이 많습니다. 잠시 후 다시 시도해 주세요.`, status: null }));
+        } else {
+          handle({ type: 'error', message: String(res.status) });
+        }
         return;
       }
       const reader = res.body.getReader();
@@ -63,13 +76,18 @@ export function useAgent(dispatch: (a: PulseAction) => void, getContext: () => A
         buffer = rest;
         events.forEach(handle);
       }
-    } catch {
-      handle({ type: 'error', message: 'network' });
+      buffer += decoder.decode();
+      parseSseBuffer(`${buffer}
+
+`).events.forEach(handle);
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) handle({ type: 'error', message: 'network' });
     } finally {
+      busyRef.current = false;
       setBusy(false);
       patchLast((m) => ({ ...m, status: null }));
     }
-  }, [busy, getContext, handle, patchLast]);
+  }, [getContext, handle, patchLast]);
 
   return { messages, busy, send };
 }
