@@ -8,6 +8,8 @@ export function initialPulseState(wide: boolean, view: PulseView = 'globe'): Pul
     hoveredId: null,
     feedFilter: 'all',
     feedOpen: wide,
+    feedRestore: wide,
+    quietAlerts: 0,
     agentOpen: false,
     agentPinned: false,
     activeLayers: [],
@@ -27,8 +29,13 @@ export function pulseReducer(s: PulseState, a: PulseAction): PulseState {
   switch (a.type) {
     case 'select': {
       const changed = a.id !== s.selectedId;
+      // 한 건에 집중: 열 때 피드를 접고 알림을 멈추고, 닫을 때 되돌린다
+      const entering = !!a.id && !s.selectedId;
+      const leaving = !a.id && !!s.selectedId;
       return {
         ...s,
+        ...(entering ? { feedRestore: s.feedOpen, feedOpen: false, toastAlertId: null } : {}),
+        ...(leaving ? { feedOpen: s.feedRestore, quietAlerts: 0 } : {}),
         selectedId: a.id,
         spinning: a.id ? false : s.spinning,
         compareId: changed ? null : s.compareId,
@@ -40,7 +47,7 @@ export function pulseReducer(s: PulseState, a: PulseAction): PulseState {
     case 'setFeedFilter':
       return { ...s, feedFilter: a.filter };
     case 'toggleFeed':
-      return { ...s, feedOpen: !s.feedOpen };
+      return { ...s, feedOpen: !s.feedOpen, quietAlerts: 0 };
     case 'setAgentOpen':
       return { ...s, agentOpen: a.open };
     case 'toggleAgentPin':
@@ -66,8 +73,13 @@ export function pulseReducer(s: PulseState, a: PulseAction): PulseState {
       return { ...s, analysis: { itemId: a.itemId, type: a.analysisType } };
     case 'clearAnalysis':
       return { ...s, analysis: null };
-    case 'fireAlert':
-      return { ...s, firedAlertIds: [a.alertId, ...s.firedAlertIds.filter((id) => id !== a.alertId)], toastAlertId: a.alertId };
+    case 'fireAlert': {
+      const firedAlertIds = [a.alertId, ...s.firedAlertIds.filter((id) => id !== a.alertId)];
+      // 한 건을 보는 중에는 띄우지 않고 피드에만 쌓는다
+      return s.selectedId
+        ? { ...s, firedAlertIds, quietAlerts: s.quietAlerts + 1 }
+        : { ...s, firedAlertIds, toastAlertId: a.alertId };
+    }
     case 'dismissToast':
       return { ...s, toastAlertId: null };
     case 'setScenes':

@@ -101,7 +101,9 @@ export function addPulseLayers(map: mapboxgl.Map, palette: Palette) {
   add({ id: LYR.analysisLine, type: 'line', source: SRC_ANALYSIS, paint: { 'line-color': palette.analysis, 'line-width': 2.5 } });
   add({
     id: LYR.analysisLabel, type: 'symbol', source: SRC_ANALYSIS,
-    layout: { 'text-field': ['get', 'label'], 'text-size': 12, 'text-anchor': 'bottom', 'text-offset': [0, -0.6] },
+    // 지금 쓰는 전후 영상에는 라벨이 이미 박혀 있어 두 벌이 겹친다 — 라벨 없는 영상이 생기면 켠다
+    layout: {
+      visibility: 'none', 'text-field': ['get', 'label'], 'text-size': 12, 'text-anchor': 'bottom', 'text-offset': [0, -0.6] },
     paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.8)', 'text-halo-width': 1.5 },
   });
 }

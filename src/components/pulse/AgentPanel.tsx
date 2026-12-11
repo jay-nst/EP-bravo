@@ -5,10 +5,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Spinner } from '@naraspace-technology/nds/components';
 import type { AgentMessage } from './useAgent';
 import AgentCards from './AgentCards';
-import { usePulse } from './PulseContext';
+import { usePulse, useItem } from './PulseContext';
+import { ItemHeader, ItemLinks } from './DetailCard';
 
 export default function AgentPanel({ messages, busy, onSend }: { messages: AgentMessage[]; busy: boolean; onSend: (q: string) => void }) {
   const { state, dispatch } = usePulse();
+  const item = useItem(state.selectedId);
   const [text, setText] = useState('');
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -31,6 +33,17 @@ export default function AgentPanel({ messages, busy, onSend }: { messages: Agent
           )}
         </div>
       </div>
+      {item && (
+        <div className="border-b border-border-tertiary px-16 py-12">
+          <ItemHeader item={item} compact />
+          {((item.relatedIds?.length ?? 0) > 0 || (item.news?.length ?? 0) > 0) && (
+            <details className="mt-8">
+              <summary className="cursor-pointer text-body-xs-regular text-text-tertiary">연결된 항목 · 관련 뉴스</summary>
+              <div className="mt-8 max-h-200 overflow-y-auto"><ItemLinks item={item} /></div>
+            </details>
+          )}
+        </div>
+      )}
       <div ref={list} aria-live="polite" className="flex-1 overflow-y-auto overscroll-contain px-16 py-12">
         {messages.map((m) => (
           <div key={m.id} className={`mb-16 ${m.role === 'user' ? 'text-right' : ''}`}>

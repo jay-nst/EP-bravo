@@ -56,6 +56,7 @@ export default function FeedPanel() {
       <button type="button" onClick={() => dispatch({ type: 'toggleFeed' })}
         className="pointer-events-auto rounded-md bg-bg-secondary/88 px-12 py-10 text-body-sm-medium text-text-primary backdrop-blur-md inset-ring-1 inset-ring-border-tertiary">
         피드 열기
+        {state.quietAlerts > 0 && <span className="ml-6 text-text-interactive-primary tabular-nums">새 알림 {state.quietAlerts}</span>}
       </button>
     );
   }

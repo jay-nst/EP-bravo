@@ -112,6 +112,10 @@ export interface PulseState {
   hoveredId: string | null;
   feedFilter: FeedFilter;
   feedOpen: boolean;
+  /** 한 건을 여는 순간 피드를 접는다 — 닫으면 이 값으로 되돌린다 */
+  feedRestore: boolean;
+  /** 한 건을 보는 동안 조용히 쌓인 알림 수 (피드 버튼에 표시) */
+  quietAlerts: number;
   agentOpen: boolean;
   agentPinned: boolean;
   activeLayers: string[];

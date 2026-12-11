@@ -74,4 +74,28 @@ describe('pulseReducer', () => {
     s = pulseReducer(s, { type: 'setSpinning', spinning: true });
     expect(s.spinning).toBe(true);
   });
+
+  it('한 건에 집중: 열면 피드 접고 알림 멈춤, 닫으면 되돌림', () => {
+    let s = pulseReducer(s0, { type: 'fireAlert', alertId: 'a0' });
+    s = pulseReducer(s, { type: 'select', id: 'x' });
+    expect(s.feedOpen).toBe(false);
+    expect(s.toastAlertId).toBeNull();
+    s = pulseReducer(s, { type: 'fireAlert', alertId: 'a1' });
+    expect(s.toastAlertId).toBeNull();
+    expect(s.firedAlertIds[0]).toBe('a1');
+    expect(s.quietAlerts).toBe(1);
+    s = pulseReducer(s, { type: 'select', id: 'y' });
+    expect(s.feedOpen).toBe(false);
+    s = pulseReducer(s, { type: 'select', id: null });
+    expect(s.feedOpen).toBe(true);
+    expect(s.quietAlerts).toBe(0);
+  });
+
+  it('집중 중 피드를 직접 열면 쌓인 알림 수를 지운다', () => {
+    let s = pulseReducer(s0, { type: 'select', id: 'x' });
+    s = pulseReducer(s, { type: 'fireAlert', alertId: 'a1' });
+    s = pulseReducer(s, { type: 'toggleFeed' });
+    expect(s.feedOpen).toBe(true);
+    expect(s.quietAlerts).toBe(0);
+  });
 });

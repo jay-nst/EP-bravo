@@ -1,42 +1,58 @@
 // src/components/pulse/AgentCards.tsx
 'use client';
 
-import type { AgentCard } from '@/types/pulse';
+import { useState } from 'react';
+import type { AgentCard, ImageryScene } from '@/types/pulse';
 import { usePulse } from './PulseContext';
 import { fmtNum } from '@/lib/format';
 
 const CARD = 'rounded-sm bg-bg-primary p-12';
+const SCENES_SHOWN = 3;
+
+function ImageryCard({ scenes }: { scenes: ImageryScene[] }) {
+  const { state, dispatch } = usePulse();
+  const [all, setAll] = useState(false);
+  const shown = all ? scenes : scenes.slice(0, SCENES_SHOWN);
+  return (
+    <div className={CARD}>
+      <p className="mb-8 text-body-xs-regular font-medium text-text-tertiary">EP 카탈로그 · {scenes.length}장</p>
+      <ul className="flex flex-col gap-6">
+        {shown.map((s) => (
+          <li key={s.id}
+            onMouseEnter={() => dispatch({ type: 'highlightScene', id: s.id })}
+            onMouseLeave={() => dispatch({ type: 'highlightScene', id: null })}
+            className={`flex items-center gap-10 rounded-sm p-6 ${state.highlightedSceneId === s.id ? 'bg-bg-secondary' : ''}`}>
+            {s.thumbnailUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={s.thumbnailUrl} alt="" className="size-40 shrink-0 rounded-xs object-cover" />
+            )}
+            <span className="min-w-0 text-body-xs-regular text-text-tertiary tabular-nums">
+              <span className="block text-body-sm-medium text-text-primary">{s.satelliteName} · {s.gsdMeters}m</span>
+              {s.acquiredAt.slice(0, 10)} · 구름 {s.cloudCover}%
+            </span>
+          </li>
+        ))}
+      </ul>
+      {scenes.length > SCENES_SHOWN && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-6 rounded-sm px-6 py-4 text-body-xs-regular text-text-tertiary hover:text-text-primary">
+          {all ? '접기' : `${scenes.length - SCENES_SHOWN}장 더 보기`}
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function AgentCards({ cards, onAsk, busy }: { cards: AgentCard[]; onAsk: (q: string) => void; busy: boolean }) {
-  const { state, dispatch } = usePulse();
+  // 주문까지 끝났으면 견적은 주문 카드와 같은 내용이라 뺀다
+  const ordered = cards.some((c) => c.kind === 'order');
   return (
     <div className="mt-8 flex flex-col gap-8">
       {cards.map((c, i) => {
         switch (c.kind) {
           case 'imagery':
-            return (
-              <div key={i} className={CARD}>
-                <p className="mb-8 text-body-xs-regular font-medium text-text-tertiary">EP 카탈로그 · {c.scenes.length}장</p>
-                <ul className="flex flex-col gap-6">
-                  {c.scenes.map((s) => (
-                    <li key={s.id}
-                      onMouseEnter={() => dispatch({ type: 'highlightScene', id: s.id })}
-                      onMouseLeave={() => dispatch({ type: 'highlightScene', id: null })}
-                      className={`flex items-center gap-10 rounded-sm p-6 ${state.highlightedSceneId === s.id ? 'bg-bg-secondary' : ''}`}>
-                      {s.thumbnailUrl && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={s.thumbnailUrl} alt="" className="size-40 shrink-0 rounded-xs object-cover" />
-                      )}
-                      <span className="min-w-0 text-body-xs-regular text-text-tertiary tabular-nums">
-                        <span className="block text-body-sm-medium text-text-primary">{s.satelliteName} · {s.gsdMeters}m</span>
-                        {s.acquiredAt.slice(0, 10)} · 구름 {s.cloudCover}%
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
+            return <ImageryCard key={i} scenes={c.scenes} />;
           case 'quote':
+            if (ordered) return null;
             return (
               <div key={i} className={CARD}>
                 <p className="mb-6 text-body-xs-regular font-medium text-text-tertiary">견적</p>

@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { useSearchParams } from 'next/navigation';
 import type mapboxgl from 'mapbox-gl';
 import { Spinner } from '@naraspace-technology/nds/components';
 import { usePulse } from './PulseContext';
@@ -13,6 +14,7 @@ import { PULSE_LAYERS, setLayerVisible } from '@/lib/pulse/layers';
 import { cornersFromPlacement, imageBoxesToGeo } from '@/lib/pulse/geo';
 import { focusPadding } from '@/lib/pulse/focus-padding';
 import type { PulseView } from '@/types/pulse';
+import { applyLandWater, landWaterFromParam } from '@/lib/pulse/land-water';
 import CompareOverlay from './CompareOverlay';
 
 const EarthMap = dynamic(() => import('@/components/map/EarthMap'), {
@@ -38,6 +40,8 @@ export default function PulseMap() {
   const { state, dispatch, items, palette } = usePulse();
   // 상황판은 테마와 상관없이 어두운 지구본 (설계)
   const mapStyleId = 'dark' as const;
+  const landWater = landWaterFromParam(useSearchParams().get('land'));
+  const landWaterRef = useRef(landWater);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const [map, setMap] = useState<mapboxgl.Map | null>(null);
   const [styleSeq, setStyleSeq] = useState(0);
@@ -58,6 +62,7 @@ export default function PulseMap() {
   const onMapReady = useCallback((m: mapboxgl.Map) => {
     mapRef.current = m;
     applyFog(m, stateRef.current.view);
+    applyLandWater(m, landWaterRef.current);
     // 위성·한국 레이어는 지도 라벨 아래에 둔다
     const beforeId = m.getStyle()?.layers.find((l) => l.type === 'symbol')?.id;
     for (const def of PULSE_LAYERS) def.add(m, beforeId);
@@ -141,7 +146,8 @@ export default function PulseMap() {
     if (!map || !state.focus) return;
     const s = stateRef.current;
     const padding = focusPadding(
-      { feedOpen: s.feedOpen, detailOpen: s.selectedId !== null, agentOpen: s.agentOpen || s.agentPinned },
+      // 상세 카드는 Agent 패널이 열리면 그 안으로 합쳐진다
+      { feedOpen: s.feedOpen, detailOpen: s.selectedId !== null && !(s.agentOpen || s.agentPinned), agentOpen: s.agentOpen || s.agentPinned },
       map.getContainer().clientWidth,
     );
     map.flyTo({ center: [state.focus.lng, state.focus.lat], zoom: state.focus.zoom, padding, speed: 1.1, curve: 1.5, essential: true });
@@ -209,7 +215,10 @@ export default function PulseMap() {
 
   // 영상 범위
   useEffect(() => {
-    if (map) setGeoJSON(map, SRC_SCENES, scenesToGeoJSON(state.scenes, state.highlightedSceneId));
+    if (!map) return;
+    // 범위 선이 겹겹이 쌓이지 않게 하나만: 카드에서 가리킨 장면, 없으면 가장 최근 장면
+    const hl = state.scenes.find((sc) => sc.id === state.highlightedSceneId);
+    setGeoJSON(map, SRC_SCENES, scenesToGeoJSON(hl ? [hl] : state.scenes.slice(0, 1), state.highlightedSceneId));
   }, [map, state.scenes, state.highlightedSceneId, styleSeq]);
 
   // 분석 결과
