@@ -1,5 +1,5 @@
 // 상황판 지도의 땅·물 색 시안. 공용 어두운 스타일은 땅 #0e0e10, 물 #111318 로 거의 같아 면이 구분되지 않는다.
-// ?land=a|b|c 로 비교하고, 값이 없으면 공용 스타일 그대로.
+// 기본은 a(남색 바다, 2026-12-11 선택). ?land=b|c 로 다른 시안을 볼 수 있다.
 import type mapboxgl from 'mapbox-gl';
 
 export interface LandWater {
@@ -15,12 +15,11 @@ export const LAND_WATER: Record<LandWater['id'], LandWater> = {
   c: { id: 'c', name: '둘 다 약하게', land: '#17181b', water: '#0c1624' },
 };
 
-export function landWaterFromParam(param: string | null): LandWater | null {
-  return param && Object.hasOwn(LAND_WATER, param) ? LAND_WATER[param as LandWater['id']] : null;
+export function landWaterFromParam(param: string | null): LandWater {
+  return param && Object.hasOwn(LAND_WATER, param) ? LAND_WATER[param as LandWater['id']] : LAND_WATER.a;
 }
 
-export function applyLandWater(map: mapboxgl.Map, lw: LandWater | null) {
-  if (!lw) return;
+export function applyLandWater(map: mapboxgl.Map, lw: LandWater) {
   for (const layer of map.getStyle()?.layers ?? []) {
     const id = layer.id;
     if (id === 'land' && layer.type === 'background') map.setPaintProperty(id, 'background-color', lw.land);
