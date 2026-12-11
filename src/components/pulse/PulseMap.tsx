@@ -12,6 +12,7 @@ import { startRingPulse } from '@/lib/pulse/pulse-animation';
 import { PULSE_LAYERS, setLayerVisible } from '@/lib/pulse/layers';
 import { cornersFromPlacement, imageBoxesToGeo } from '@/lib/pulse/geo';
 import { focusPadding } from '@/lib/pulse/focus-padding';
+import type { PulseView } from '@/types/pulse';
 import CompareOverlay from './CompareOverlay';
 
 const EarthMap = dynamic(() => import('@/components/map/EarthMap'), {
@@ -25,6 +26,13 @@ const EarthMap = dynamic(() => import('@/components/map/EarthMap'), {
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 const IDLE_RESUME_MS = 45_000;
+
+/** 3D 지구본의 대기·별. 평면 지도에서는 끈다 (그리는 비용만 들고 보이지 않음) */
+function applyFog(m: mapboxgl.Map, view: PulseView) {
+  m.setFog(view === 'globe'
+    ? { color: 'rgb(12,14,20)', 'high-color': 'rgb(30,40,70)', 'horizon-blend': 0.06, 'space-color': 'rgb(6,7,10)', 'star-intensity': 0.35 }
+    : null);
+}
 
 export default function PulseMap() {
   const { state, dispatch, items, palette } = usePulse();
@@ -49,7 +57,7 @@ export default function PulseMap() {
   // 스타일 전환 때마다 다시 불린다 — 모든 add 는 멱등
   const onMapReady = useCallback((m: mapboxgl.Map) => {
     mapRef.current = m;
-    m.setFog({ color: 'rgb(12,14,20)', 'high-color': 'rgb(30,40,70)', 'horizon-blend': 0.06, 'space-color': 'rgb(6,7,10)', 'star-intensity': 0.35 });
+    applyFog(m, stateRef.current.view);
     // 위성·한국 레이어는 지도 라벨 아래에 둔다
     const beforeId = m.getStyle()?.layers.find((l) => l.type === 'symbol')?.id;
     for (const def of PULSE_LAYERS) def.add(m, beforeId);
@@ -138,9 +146,17 @@ export default function PulseMap() {
     map.flyTo({ center: [state.focus.lng, state.focus.lat], zoom: state.focus.zoom, padding, speed: 1.1, curve: 1.5, essential: true });
   }, [map, state.focus]);
 
+  // 3D 지구본 ↔ 2D 평면 (지도를 새로 만들지 않고 투영만 바꾼다)
+  useEffect(() => {
+    if (!map) return;
+    const name = state.view === 'flat' ? 'mercator' : 'globe';
+    if (map.getProjection().name !== name) map.setProjection(name);
+    applyFog(map, state.view);
+  }, [map, state.view]);
+
   // 지구본 회전
   useEffect(() => {
-    if (!map || !state.spinning) return;
+    if (!map || !state.spinning || state.view === 'flat') return;
     // 동작 줄이기: easeTo 가 즉시 끝나 moveend 가 재귀하므로 회전하지 않는다
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     spinActive.current = true;
@@ -170,13 +186,13 @@ export default function PulseMap() {
       cancelAnimationFrame(raf);
       map.off('moveend', onMoveEnd);
     };
-  }, [map, state.spinning]);
+  }, [map, state.spinning, state.view]);
 
   // 조작이 없으면 다시 회전
   useEffect(() => {
     const t = setInterval(() => {
       const s = stateRef.current;
-      if (!s.spinning && !s.selectedId && !s.agentOpen && Date.now() - lastInteraction.current > IDLE_RESUME_MS) {
+      if (s.view === 'globe' && !s.spinning && !s.selectedId && !s.agentOpen && Date.now() - lastInteraction.current > IDLE_RESUME_MS) {
         dispatch({ type: 'setSpinning', spinning: true });
       }
     }, 5_000);
@@ -213,7 +229,7 @@ export default function PulseMap() {
         initialStyle={mapStyleId}
         hideControls
         disableCatalogSearch
-        projection="globe"
+        projection={state.view === 'flat' ? 'mercator' : 'globe'}
         center={[127, 25]}
         zoom={1.8}
         onMapReady={onMapReady}

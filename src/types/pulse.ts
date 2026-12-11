@@ -103,7 +103,11 @@ export interface Order {
 
 export type FeedFilter = 'all' | BoardItemKind | 'alert';
 
+/** globe = 회전하는 3D 지구본, flat = 가벼운 2D 평면 지도 */
+export type PulseView = 'globe' | 'flat';
+
 export interface PulseState {
+  view: PulseView;
   selectedId: string | null;
   hoveredId: string | null;
   feedFilter: FeedFilter;
@@ -139,7 +143,8 @@ export type PulseAction =
   | { type: 'dismissToast' }
   | { type: 'setScenes'; scenes: ImageryScene[] }
   | { type: 'highlightScene'; id: string | null }
-  | { type: 'askAgent'; text: string };
+  | { type: 'askAgent'; text: string }
+  | { type: 'setView'; view: PulseView };
 
 export type AgentCard =
   | { kind: 'imagery'; scenes: ImageryScene[] }

@@ -1,8 +1,9 @@
 // src/lib/pulse/state.ts
-import type { PulseAction, PulseState } from '@/types/pulse';
+import type { PulseAction, PulseState, PulseView } from '@/types/pulse';
 
-export function initialPulseState(wide: boolean): PulseState {
+export function initialPulseState(wide: boolean, view: PulseView = 'globe'): PulseState {
   return {
+    view,
     selectedId: null,
     hoveredId: null,
     feedFilter: 'all',
@@ -10,7 +11,7 @@ export function initialPulseState(wide: boolean): PulseState {
     agentOpen: false,
     agentPinned: false,
     activeLayers: [],
-    spinning: true,
+    spinning: view === 'globe',
     focus: null,
     compareId: null,
     analysis: null,
@@ -49,7 +50,8 @@ export function pulseReducer(s: PulseState, a: PulseAction): PulseState {
       return { ...s, activeLayers: a.on ? [...rest, a.layerId] : rest };
     }
     case 'setSpinning':
-      return { ...s, spinning: a.spinning };
+      // 평면 지도는 돌리지 않는다
+      return { ...s, spinning: a.spinning && s.view === 'globe' };
     case 'focus': {
       const next: PulseState = {
         ...s,
@@ -74,5 +76,7 @@ export function pulseReducer(s: PulseState, a: PulseAction): PulseState {
       return { ...s, highlightedSceneId: a.id };
     case 'askAgent':
       return { ...s, agentOpen: true, agentDraft: { text: a.text, seq: (s.agentDraft?.seq ?? 0) + 1 } };
+    case 'setView':
+      return { ...s, view: a.view, spinning: a.view === 'flat' ? false : s.spinning };
   }
 }

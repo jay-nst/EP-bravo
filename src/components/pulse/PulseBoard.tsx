@@ -9,6 +9,7 @@ import FeedPanel from './FeedPanel';
 import AlertToast, { useAlertScheduler } from './AlertToast';
 import DetailCard from './DetailCard';
 import LayerButton from './LayerButton';
+import ViewToggle from './ViewToggle';
 import AgentDock from './AgentDock';
 import AgentPanel from './AgentPanel';
 import { useAgent } from './useAgent';
@@ -45,12 +46,13 @@ function Board() {
   const agentVisible = state.agentOpen || state.agentPinned;
 
   return (
-    <div className="relative h-[calc(100dvh-var(--header-height))] w-full overflow-hidden bg-bg-tertiary">
+    <div data-pulse-view={state.view} className="relative h-[calc(100dvh-var(--header-height))] w-full overflow-hidden bg-bg-tertiary">
       <PulseMap />
       <div className="pointer-events-none absolute inset-0 flex flex-col gap-12 p-16">
         <div className="flex items-start justify-between gap-12">
           <div className="flex min-w-0 items-start gap-12">
             <LayerButton />
+            <ViewToggle />
             <MetricsStrip />
           </div>
         </div>

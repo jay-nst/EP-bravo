@@ -10,7 +10,8 @@ export function startRingPulse(map: mapboxgl.Map): () => void {
   if (reduce) return () => {};
   const tick = (now: number) => {
     raf = requestAnimationFrame(tick);
-    if (now - last < 40) return;
+    // 고리 하나 갱신마다 지도 전체를 다시 그리므로 초당 15번이면 충분하다 (멈춘 지구본도 계속 그려짐)
+    if (now - last < 66) return;
     last = now;
     if (!map.getLayer(LYR.ring)) return;
     const phase = (now / 1800) % 1;

@@ -282,3 +282,8 @@ body {
   color: var(--text);
   background: transparent;
 }
+
+/* Pulse 2D(가벼운 보기): 패널 뒤 흐림을 끈다. 지도가 움직일 때마다 다시 흐리는 비용이 커서 */
+[data-pulse-view="flat"] * {
+  backdrop-filter: none !important;
+}

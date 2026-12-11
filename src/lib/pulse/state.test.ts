@@ -61,4 +61,17 @@ describe('pulseReducer', () => {
     s = pulseReducer(s, { type: 'setScenes', scenes: [] });
     expect(s.highlightedSceneId).toBeNull();
   });
+
+  it('평면 지도: 처음부터 멈춤, 전환하면 회전 멈추고 다시 돌리지 않음', () => {
+    expect(s0.view).toBe('globe');
+    expect(initialPulseState(true, 'flat').spinning).toBe(false);
+    let s = pulseReducer(s0, { type: 'setView', view: 'flat' });
+    expect(s.view).toBe('flat');
+    expect(s.spinning).toBe(false);
+    s = pulseReducer(s, { type: 'setSpinning', spinning: true });
+    expect(s.spinning).toBe(false);
+    s = pulseReducer(s, { type: 'setView', view: 'globe' });
+    s = pulseReducer(s, { type: 'setSpinning', spinning: true });
+    expect(s.spinning).toBe(true);
+  });
 });

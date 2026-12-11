@@ -3,7 +3,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useReducer, useState, type Dispatch, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
-import type { BoardItem, PulseAction, PulseState } from '@/types/pulse';
+import type { BoardItem, PulseAction, PulseState, PulseView } from '@/types/pulse';
 import { initialPulseState, pulseReducer } from '@/lib/pulse/state';
 import { STATIC_ITEMS } from '@/lib/pulse/items';
 import { paletteFromParam, type Palette } from '@/lib/pulse/palette';
@@ -19,14 +19,34 @@ interface PulseCtx {
 
 const Ctx = createContext<PulseCtx | null>(null);
 const EVENTS_REFRESH_MS = 5 * 60_000;
+const VIEW_KEY = 'pulse-view';
+
+/** ?view=2d|3d 가 있으면 그것, 없으면 이 브라우저에서 마지막으로 고른 보기 */
+function initialView(param: string | null): PulseView {
+  if (param === '2d') return 'flat';
+  if (param === '3d') return 'globe';
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === 'flat' ? 'flat' : 'globe';
+  } catch {
+    return 'globe';
+  }
+}
 
 export function PulseProvider({ children }: { children: ReactNode }) {
+  const params = useSearchParams();
   const wide = typeof window !== 'undefined' && window.innerWidth >= 1440;
-  const [state, dispatch] = useReducer(pulseReducer, wide, initialPulseState);
+  const [state, dispatch] = useReducer(pulseReducer, wide, (w) => initialPulseState(w, initialView(params.get('view'))));
   const [events, setEvents] = useState<BoardItem[]>([]);
   const [startedAt] = useState(() => Date.now());
-  const params = useSearchParams();
   const palette = paletteFromParam(params.get('palette'));
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(VIEW_KEY, state.view);
+    } catch {
+      // 비공개 창 등 저장이 막힌 환경 — 이번 방문에만 적용
+    }
+  }, [state.view]);
 
   useEffect(() => {
     let alive = true;
