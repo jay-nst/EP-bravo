@@ -20,6 +20,7 @@ export const LYR = {
   analysisLine: 'pulse-analysis-line',
   analysisLabel: 'pulse-analysis-label',
   analysisImage: 'pulse-analysis-image',
+  coastline: 'pulse-coastline',
 } as const;
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -103,6 +104,26 @@ export function addPulseLayers(map: mapboxgl.Map, palette: Palette) {
     layout: { 'text-field': ['get', 'label'], 'text-size': 12, 'text-anchor': 'bottom', 'text-offset': [0, -0.6] },
     paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.8)', 'text-halo-width': 1.5 },
   });
+}
+
+/**
+ * 해안선. Mapbox 기본 스타일에는 해안선 선이 없어 물 폴리곤 테두리를 국경선과 같은 모양으로 긋는다.
+ * 확대하면 강·저수지까지 테두리가 생기므로 대륙 규모(줌 8)까지만.
+ */
+export function addCoastline(map: mapboxgl.Map) {
+  if (map.getLayer(LYR.coastline) || !map.getSource('composite')) return;
+  const border = map.getLayer('admin-0-boundary') ? 'admin-0-boundary' : undefined;
+  const paint = (prop: 'line-color' | 'line-width' | 'line-opacity', fallback: unknown) =>
+    (border ? map.getPaintProperty(border, prop) : undefined) ?? fallback;
+  map.addLayer({
+    id: LYR.coastline, type: 'line', source: 'composite', 'source-layer': 'water', maxzoom: 8,
+    layout: { 'line-join': 'round' },
+    paint: {
+      'line-color': paint('line-color', '#1bbfa8') as string,
+      'line-width': paint('line-width', 1) as number,
+      'line-opacity': paint('line-opacity', 0.6) as number,
+    },
+  }, border);
 }
 
 /** 데이터 색이 바뀌면(팔레트 전환) 다시 칠한다 */

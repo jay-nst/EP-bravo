@@ -7,7 +7,7 @@ import type mapboxgl from 'mapbox-gl';
 import { Spinner } from '@naraspace-technology/nds/components';
 import { usePulse } from './PulseContext';
 import { findItem } from '@/lib/pulse/items';
-import { addPulseLayers, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJSON, SRC_ANALYSIS, SRC_ANALYSIS_IMAGE, SRC_ITEMS, SRC_SCENES } from '@/lib/pulse/map-layers';
+import { addCoastline, addPulseLayers, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJSON, SRC_ANALYSIS, SRC_ANALYSIS_IMAGE, SRC_ITEMS, SRC_SCENES } from '@/lib/pulse/map-layers';
 import { startRingPulse } from '@/lib/pulse/pulse-animation';
 import { PULSE_LAYERS, setLayerVisible } from '@/lib/pulse/layers';
 import { cornersFromPlacement, imageBoxesToGeo } from '@/lib/pulse/geo';
@@ -61,6 +61,7 @@ export default function PulseMap() {
     // 위성·한국 레이어는 지도 라벨 아래에 둔다
     const beforeId = m.getStyle()?.layers.find((l) => l.type === 'symbol')?.id;
     for (const def of PULSE_LAYERS) def.add(m, beforeId);
+    addCoastline(m);
     addPulseLayers(m, paletteRef.current);
     loadedLayerData.current.clear();
     setMap(m);
@@ -150,7 +151,14 @@ export default function PulseMap() {
   useEffect(() => {
     if (!map) return;
     const name = state.view === 'flat' ? 'mercator' : 'globe';
-    if (map.getProjection().name !== name) map.setProjection(name);
+    if (map.getProjection().name !== name) {
+      map.setProjection(name);
+      // 돌던 지구본에서 평면으로 넘어오면 아시아가 가운데 오게 (확대해 보던 곳은 그대로)
+      if (name === 'mercator' && map.getZoom() <= 3) {
+        map.stop();
+        map.jumpTo({ center: [127, 25], zoom: 1.8, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+      }
+    }
     applyFog(map, state.view);
   }, [map, state.view]);
 
