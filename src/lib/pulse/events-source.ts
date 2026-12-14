@@ -1,14 +1,20 @@
 // src/lib/pulse/events-source.ts
 import type { BoardItem } from '@/types/pulse';
 import { normalizeEonet, normalizeUsgs, type EonetResponse, type UsgsFeed } from './events';
-import usgsSnapshot from './__fixtures__/usgs-4.5_week.json';
+import usgsSnapshot from './__fixtures__/usgs-m7_month.json';
 import eonetSnapshot from './__fixtures__/eonet-open.json';
 
-const USGS_URL = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson';
+// 지진이 지도를 덮지 않게 규모 7 이상만. 1주일이면 0건인 때가 많아 1달 치에서 고른다
+const USGS_URL = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.geojson';
+export const MIN_QUAKE_MAG = 7;
 const EONET_URL = 'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=30';
 const TTL_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
 const TIMEOUT_MS = 8_000;
+
+function bigQuakes(feed: UsgsFeed): UsgsFeed {
+  return { features: feed.features.filter((f) => (f.properties.mag ?? 0) >= MIN_QUAKE_MAG) };
+}
 
 interface CacheEntry { items: BoardItem[]; fetchedAt: number }
 const cache: Record<'usgs' | 'eonet', CacheEntry | null> = { usgs: null, eonet: null };
@@ -52,8 +58,8 @@ async function loadSource(
 export async function loadEvents(now: number = Date.now()): Promise<{ items: BoardItem[] }> {
   const [usgs, eonet] = await Promise.all([
     loadSource('usgs', now,
-      async () => normalizeUsgs(await fetchJson<UsgsFeed>(USGS_URL), now),
-      () => normalizeUsgs(usgsSnapshot as UsgsFeed, now)),
+      async () => normalizeUsgs(bigQuakes(await fetchJson<UsgsFeed>(USGS_URL)), now),
+      () => normalizeUsgs(bigQuakes(usgsSnapshot as UsgsFeed), now)),
     loadSource('eonet', now,
       async () => normalizeEonet(await fetchJson<EonetResponse>(EONET_URL)),
       () => normalizeEonet(eonetSnapshot as EonetResponse)),

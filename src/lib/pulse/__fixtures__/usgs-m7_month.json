@@ -1,0 +1,24 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "us6000uee5",
+      "properties": {
+        "mag": 7.4,
+        "place": "295 km ESE of Attu Station, Alaska",
+        "time": 1796008061480,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000uee5",
+        "alert": "green"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          177.1494,
+          51.7693,
+          10
+        ]
+      }
+    }
+  ]
+}
