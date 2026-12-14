@@ -67,7 +67,7 @@ export default function FeedPanel() {
           접기
         </button>
       </div>
-      <div className="flex gap-4 overflow-x-auto px-12 py-8">
+      <div className="flex flex-wrap gap-4 px-12 py-8">
         {FILTERS.map((f) => (
           <button key={f.id} type="button" aria-pressed={state.feedFilter === f.id} onClick={() => dispatch({ type: 'setFeedFilter', filter: f.id })}
             className={`flex shrink-0 items-center gap-6 rounded-sm px-10 py-6 text-body-xs-regular font-medium ${state.feedFilter === f.id ? 'bg-bg-primary text-text-interactive-primary' : 'text-text-tertiary'}`}>
