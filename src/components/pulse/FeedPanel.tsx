@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { BoardItem, FeedFilter } from '@/types/pulse';
 import { usePulse } from './PulseContext';
-import { filterItems, sortByRecent } from '@/lib/pulse/items';
+import { filterItems, sortByRank } from '@/lib/pulse/items';
 import { findAlert } from '@/lib/pulse/alerts';
 import { categoryLabel, groupOf, GROUP_LABEL, isGroup, KIND_LABEL } from '@/lib/pulse/labels';
 import { groupColor } from '@/lib/pulse/palette';
@@ -39,7 +39,8 @@ export default function FeedPanel() {
       .filter((a): a is NonNullable<typeof a> => !!a)
       .map((a) => ({ key: a.id, item: items.find((i) => i.id === a.itemId), alert: a.message }))
       .filter((r) => !isGroup(f) || (r.item && groupOf(r.item.category) === f));
-    const list = f === 'alert' ? [] : sortByRecent(filterItems(items, f)).slice(0, 80).map((i) => ({ key: i.id, item: i, alert: null as string | null }));
+    // 우리 감시 지점·Insight 를 먼저, 외부 사건은 그 뒤
+    const list = f === 'alert' ? [] : sortByRank(filterItems(items, f)).slice(0, 80).map((i) => ({ key: i.id, item: i, alert: null as string | null }));
     return f === 'all' || f === 'alert' || isGroup(f) ? [...alerts, ...list] : list;
   }, [items, state.feedFilter, state.firedAlertIds]);
 
@@ -87,7 +88,8 @@ export default function FeedPanel() {
               <span className="mt-6 size-8 shrink-0 rounded-full" style={{ background: alert ? palette.alert : groupColor(palette, item.category) }} />
               <span className="min-w-0">
                 <span className="block text-body-xs-regular text-text-tertiary">
-                  {alert ? '알림' : KIND_LABEL[item.kind]} · {categoryLabel(item.category)}{item.occurredAt && !alert ? ` · ${timeAgo(item.occurredAt, now)}` : ''}
+                  {alert ? '알림' : KIND_LABEL[item.kind]} · {categoryLabel(item.category)}{/* 몇 분 전 표시는 실시간 사건에만 — 감시 지점·Insight 는 계속 지켜보는 항목 */}
+                  {item.kind === 'event' && item.occurredAt && !alert ? ` · ${timeAgo(item.occurredAt, now)}` : ''}
                 </span>
                 {/* 외부 사건은 배경 — 우리 감시 지점·Insight 보다 한 단계 흐리게 */}
                 <span className={`block truncate text-body-sm-medium ${!alert && item.kind === 'event' ? 'text-text-secondary' : 'text-text-primary'}`}>{alert ?? item.title}</span>

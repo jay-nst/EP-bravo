@@ -1,10 +1,10 @@
 // src/lib/pulse/map-layers.test.ts
 import { describe, it, expect } from 'vitest';
 import type mapboxgl from 'mapbox-gl';
-import { applyBorderOpacity, BORDER_OPACITY, FLAT_BORDER_WIDTH, itemsToGeoJSON, LYR, scenesToGeoJSON } from './map-layers';
+import { applyBorderOpacity, BORDER_OPACITY, FLAT_BORDER_WIDTH, itemsToGeoJSON, LYR, scenesToGeoJSON, splitForMap } from './map-layers';
 import { PALETTES } from './palette';
-import { findItem } from './items';
-import type { ImageryScene } from '@/types/pulse';
+import { findItem, STATIC_ITEMS } from './items';
+import type { BoardItem, ImageryScene } from '@/types/pulse';
 
 describe('itemsToGeoJSON', () => {
   it('항목마다 점 하나, 색·종류·진행 여부 속성', () => {
@@ -13,6 +13,17 @@ describe('itemsToGeoJSON', () => {
     expect(fc.features).toHaveLength(1);
     expect(fc.features[0].geometry).toEqual({ type: 'Point', coordinates: [nampo.lng, nampo.lat] });
     expect(fc.features[0].properties).toMatchObject({ id: 'wp-nampo', kind: 'watchpoint', color: PALETTES.a.watchpoint, active: 1 });
+  });
+});
+
+describe('splitForMap', () => {
+  it('감시 지점·Insight 는 묶지 않는 쪽, 외부 사건만 묶는 쪽으로', () => {
+    const nampo = findItem('wp-nampo')!;
+    const quake = { ...nampo, id: 'usgs-1', kind: 'event', category: 'earthquake' } as BoardItem;
+    const insight = STATIC_ITEMS.find((i) => i.kind === 'insight')!;
+    const { ours, events } = splitForMap([quake, nampo, insight]);
+    expect(ours.map((i) => i.id)).toEqual([nampo.id, insight.id]);
+    expect(events.map((i) => i.id)).toEqual(['usgs-1']);
   });
 });
 

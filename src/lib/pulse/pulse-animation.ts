@@ -13,10 +13,12 @@ export function startRingPulse(map: mapboxgl.Map): () => void {
     // 고리 하나 갱신마다 지도 전체를 다시 그리므로 초당 15번이면 충분하다 (멈춘 지구본도 계속 그려짐)
     if (now - last < 66) return;
     last = now;
-    if (!map.getLayer(LYR.ring)) return;
     const phase = (now / 1800) % 1;
-    map.setPaintProperty(LYR.ring, 'circle-radius', 7 + phase * 16);
-    map.setPaintProperty(LYR.ring, 'circle-stroke-opacity', 0.7 * (1 - phase));
+    for (const id of [LYR.ring, LYR.eventRing]) {
+      if (!map.getLayer(id)) continue;
+      map.setPaintProperty(id, 'circle-radius', 7 + phase * 16);
+      map.setPaintProperty(id, 'circle-stroke-opacity', 0.7 * (1 - phase));
+    }
   };
   raf = requestAnimationFrame(tick);
   return () => cancelAnimationFrame(raf);

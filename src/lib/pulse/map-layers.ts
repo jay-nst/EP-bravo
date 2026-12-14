@@ -4,7 +4,10 @@ import type mapboxgl from 'mapbox-gl';
 import type { BoardItem, ImageryScene, PulseView } from '@/types/pulse';
 import { groupColor, type Palette } from './palette';
 
+/** 감시 지점·Insight (주인공, 묶지 않는다) */
 export const SRC_ITEMS = 'pulse-items';
+/** 외부 사건 USGS·EONET (배경, 축소하면 숫자로 묶는다) */
+export const SRC_EVENTS = 'pulse-events';
 export const SRC_SCENES = 'pulse-scenes';
 export const SRC_ANALYSIS = 'pulse-analysis';
 export const SRC_ANALYSIS_IMAGE = 'pulse-analysis-image';
@@ -15,6 +18,9 @@ export const LYR = {
   ring: 'pulse-ring',
   points: 'pulse-points',
   selected: 'pulse-selected',
+  eventRing: 'pulse-event-ring',
+  eventPoints: 'pulse-event-points',
+  eventSelected: 'pulse-event-selected',
   scenesLine: 'pulse-scenes-line',
   analysisFill: 'pulse-analysis-fill',
   analysisLine: 'pulse-analysis-line',
@@ -25,6 +31,13 @@ export const LYR = {
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
+const RING_PAINT: NonNullable<mapboxgl.CircleLayerSpecification['paint']> = {
+  'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 1.5, 'circle-radius': 8, 'circle-stroke-opacity': 0.6,
+};
+const SELECTED_PAINT: NonNullable<mapboxgl.CircleLayerSpecification['paint']> = {
+  'circle-radius': 13, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2,
+};
+
 export function itemsToGeoJSON(items: BoardItem[], palette: Palette): GeoJSON.FeatureCollection {
   return {
     type: 'FeatureCollection',
@@ -34,6 +47,11 @@ export function itemsToGeoJSON(items: BoardItem[], palette: Palette): GeoJSON.Fe
       geometry: { type: 'Point', coordinates: [i.lng, i.lat] },
     })),
   };
+}
+
+/** 지도 소스 두 개로 나눈다. 우리 항목은 늘 낱개로, 외부 사건만 묶는다 */
+export function splitForMap(items: BoardItem[]): { ours: BoardItem[]; events: BoardItem[] } {
+  return { ours: items.filter((i) => i.kind !== 'event'), events: items.filter((i) => i.kind === 'event') };
 }
 
 export function scenesToGeoJSON(scenes: ImageryScene[], highlightedId: string | null): GeoJSON.FeatureCollection {
@@ -48,51 +66,62 @@ export function scenesToGeoJSON(scenes: ImageryScene[], highlightedId: string | 
 }
 
 export function addPulseLayers(map: mapboxgl.Map, palette: Palette) {
-  if (!map.getSource(SRC_ITEMS)) {
-    map.addSource(SRC_ITEMS, { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 36, clusterMaxZoom: 4 });
+  if (!map.getSource(SRC_ITEMS)) map.addSource(SRC_ITEMS, { type: 'geojson', data: EMPTY });
+  if (!map.getSource(SRC_EVENTS)) {
+    map.addSource(SRC_EVENTS, { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 36, clusterMaxZoom: 4 });
   }
   if (!map.getSource(SRC_SCENES)) map.addSource(SRC_SCENES, { type: 'geojson', data: EMPTY });
   if (!map.getSource(SRC_ANALYSIS)) map.addSource(SRC_ANALYSIS, { type: 'geojson', data: EMPTY });
 
   const add = (spec: mapboxgl.AnyLayer) => { if (!map.getLayer(spec.id)) map.addLayer(spec); };
+  const single: mapboxgl.FilterSpecification = ['!', ['has', 'point_count']];
 
+  // 외부 사건 — 아래에 깔고, 묶음 숫자도 배경 점처럼 작고 흐리게
   add({
-    id: LYR.clusters, type: 'circle', source: SRC_ITEMS, filter: ['has', 'point_count'],
+    id: LYR.eventRing, type: 'circle', source: SRC_EVENTS,
+    // 심각한 것만 물결
+    filter: ['all', single, ['==', ['get', 'active'], 1], ['==', ['get', 'severity'], 'high']],
+    paint: RING_PAINT,
+  });
+  add({
+    id: LYR.eventPoints, type: 'circle', source: SRC_EVENTS, filter: single,
     paint: {
-      'circle-color': 'rgba(14,14,16,0.75)',
-      'circle-stroke-color': palette.watchpoint,
-      'circle-stroke-width': 1.5,
-      'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 30, 24],
+      'circle-radius': ['match', ['get', 'severity'], 'high', 4, 3],
+      'circle-color': ['get', 'color'],
+      'circle-opacity': 0.5,
     },
   });
   add({
-    id: LYR.clusterCount, type: 'symbol', source: SRC_ITEMS, filter: ['has', 'point_count'],
-    layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 12, 'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'] },
-    paint: { 'text-color': '#E8E4DF' },
-  });
-  add({
-    id: LYR.ring, type: 'circle', source: SRC_ITEMS,
-    // 외부 사건은 배경이라 심각한 것만 물결을 낸다
-    filter: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'active'], 1],
-      ['any', ['!=', ['get', 'kind'], 'event'], ['==', ['get', 'severity'], 'high']]],
-    paint: { 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 1.5, 'circle-radius': 8, 'circle-stroke-opacity': 0.6 },
-  });
-  add({
-    id: LYR.points, type: 'circle', source: SRC_ITEMS, filter: ['!', ['has', 'point_count']],
+    id: LYR.clusters, type: 'circle', source: SRC_EVENTS, filter: ['has', 'point_count'],
     paint: {
-      // 색은 주제 묶음. 감시 지점은 속이 빈 고리, Insight 는 점 + 흰 테두리 (주인공),
-      // 외부 사건(USGS·EONET)은 작고 흐린 배경 점
-      'circle-radius': ['match', ['get', 'kind'], 'watchpoint', 6, 'insight', 5, ['match', ['get', 'severity'], 'high', 4, 3]],
+      'circle-color': 'rgba(14,14,16,0.6)',
+      'circle-stroke-color': 'rgba(232,228,223,0.35)',
+      'circle-stroke-width': 1,
+      'circle-radius': ['step', ['get', 'point_count'], 10, 10, 13, 30, 16],
+    },
+  });
+  add({
+    id: LYR.clusterCount, type: 'symbol', source: SRC_EVENTS, filter: ['has', 'point_count'],
+    layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 11, 'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'] },
+    paint: { 'text-color': 'rgba(232,228,223,0.75)' },
+  });
+  add({
+    id: LYR.eventSelected, type: 'circle', source: SRC_EVENTS, filter: ['==', ['get', 'id'], ''],
+    paint: SELECTED_PAINT,
+  });
+
+  // 우리 항목 — 위에. 색은 주제 묶음, 감시 지점은 속이 빈 고리, Insight 는 점 + 흰 테두리
+  add({ id: LYR.ring, type: 'circle', source: SRC_ITEMS, filter: ['==', ['get', 'active'], 1], paint: RING_PAINT });
+  add({
+    id: LYR.points, type: 'circle', source: SRC_ITEMS,
+    paint: {
+      'circle-radius': ['match', ['get', 'kind'], 'watchpoint', 6, 5],
       'circle-color': ['match', ['get', 'kind'], 'watchpoint', 'rgba(14,14,16,0.6)', ['get', 'color']],
-      'circle-opacity': ['match', ['get', 'kind'], 'event', 0.5, 1],
       'circle-stroke-color': ['match', ['get', 'kind'], 'insight', '#ffffff', ['get', 'color']],
-      'circle-stroke-width': ['match', ['get', 'kind'], 'watchpoint', 2.5, 'insight', 1.2, 0],
+      'circle-stroke-width': ['match', ['get', 'kind'], 'watchpoint', 2.5, 1.2],
     },
   });
-  add({
-    id: LYR.selected, type: 'circle', source: SRC_ITEMS, filter: ['==', ['get', 'id'], ''],
-    paint: { 'circle-radius': 13, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 },
-  });
+  add({ id: LYR.selected, type: 'circle', source: SRC_ITEMS, filter: ['==', ['get', 'id'], ''], paint: SELECTED_PAINT });
   add({
     id: LYR.scenesLine, type: 'line', source: SRC_SCENES,
     paint: {
@@ -165,7 +194,6 @@ export function applyBorderOpacity(map: mapboxgl.Map, view: PulseView) {
 
 /** 데이터 색이 바뀌면(팔레트 전환) 다시 칠한다 */
 export function repaint(map: mapboxgl.Map, palette: Palette) {
-  if (map.getLayer(LYR.clusters)) map.setPaintProperty(LYR.clusters, 'circle-stroke-color', palette.watchpoint);
   if (map.getLayer(LYR.scenesLine)) map.setPaintProperty(LYR.scenesLine, 'line-color', palette.scene);
   if (map.getLayer(LYR.analysisFill)) map.setPaintProperty(LYR.analysisFill, 'fill-color', palette.analysis);
   if (map.getLayer(LYR.analysisLine)) map.setPaintProperty(LYR.analysisLine, 'line-color', palette.analysis);

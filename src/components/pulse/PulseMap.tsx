@@ -8,7 +8,7 @@ import type mapboxgl from 'mapbox-gl';
 import { Spinner } from '@naraspace-technology/nds/components';
 import { usePulse } from './PulseContext';
 import { filterItems, findItem } from '@/lib/pulse/items';
-import { addCoastline, addPulseLayers, applyBorderOpacity, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJSON, SRC_ANALYSIS, SRC_ANALYSIS_IMAGE, SRC_ITEMS, SRC_SCENES } from '@/lib/pulse/map-layers';
+import { addCoastline, addPulseLayers, applyBorderOpacity, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJSON, splitForMap, SRC_ANALYSIS, SRC_ANALYSIS_IMAGE, SRC_EVENTS, SRC_ITEMS, SRC_SCENES } from '@/lib/pulse/map-layers';
 import { startRingPulse } from '@/lib/pulse/pulse-animation';
 import { PULSE_LAYERS, setLayerVisible } from '@/lib/pulse/layers';
 import { cornersFromPlacement, imageBoxesToGeo } from '@/lib/pulse/geo';
@@ -29,6 +29,8 @@ const EarthMap = dynamic(() => import('@/components/map/EarthMap'), {
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 const IDLE_RESUME_MS = 45_000;
+/** 누르고 가리킬 수 있는 점 (우리 항목 + 외부 사건) */
+const POINT_LAYERS = [LYR.points, LYR.eventPoints];
 
 /** 3D 지구본의 대기·별. 평면 지도에서는 끈다 (그리는 비용만 들고 보이지 않음) */
 function applyFog(m: mapboxgl.Map, view: PulseView) {
@@ -75,7 +77,7 @@ export default function PulseMap() {
 
     if (handlersBound.current) return;
     handlersBound.current = true;
-    m.on('click', LYR.points, (e) => {
+    m.on('click', POINT_LAYERS, (e) => {
       const id = e.features?.[0]?.properties?.id as string | undefined;
       if (!id) return;
       const f = e.features![0].geometry as GeoJSON.Point;
@@ -89,7 +91,7 @@ export default function PulseMap() {
       const clusterId = f.properties?.cluster_id as number;
       const count = f.properties?.point_count as number;
       m.stop();
-      (m.getSource(SRC_ITEMS) as mapboxgl.GeoJSONSource).getClusterLeaves(clusterId, count, 0, (err, leaves) => {
+      (m.getSource(SRC_EVENTS) as mapboxgl.GeoJSONSource).getClusterLeaves(clusterId, count, 0, (err, leaves) => {
         if (err || !leaves) return;
         dispatch({ type: 'showClusterList', lng, lat, ids: leaves.map((l) => l.properties?.id as string) });
       });
@@ -97,19 +99,19 @@ export default function PulseMap() {
     // 빈 곳을 누르거나 직접 확대·축소하면 목록을 닫는다
     m.on('click', (e) => {
       if (!stateRef.current.clusterList) return;
-      if (m.queryRenderedFeatures(e.point, { layers: [LYR.clusters, LYR.points] }).length === 0) dispatch({ type: 'closeClusterList' });
+      if (m.queryRenderedFeatures(e.point, { layers: [LYR.clusters, ...POINT_LAYERS] }).length === 0) dispatch({ type: 'closeClusterList' });
     });
     m.on('zoomstart', (e) => {
       if ('originalEvent' in e && e.originalEvent && stateRef.current.clusterList) dispatch({ type: 'closeClusterList' });
     });
-    m.on('mousemove', LYR.points, (e) => {
+    m.on('mousemove', POINT_LAYERS, (e) => {
       m.getCanvas().style.cursor = 'pointer';
       const id = (e.features?.[0]?.properties?.id as string) ?? null;
       if (id === hoveredId.current) return;
       hoveredId.current = id;
       dispatch({ type: 'hover', id });
     });
-    m.on('mouseleave', LYR.points, () => {
+    m.on('mouseleave', POINT_LAYERS, () => {
       m.getCanvas().style.cursor = '';
       hoveredId.current = null;
       dispatch({ type: 'hover', id: null });
@@ -130,7 +132,9 @@ export default function PulseMap() {
     if (!map) return;
     const shown = filterItems(items, state.feedFilter);
     const sel = state.selectedId && !shown.some((i) => i.id === state.selectedId) ? items.find((i) => i.id === state.selectedId) : undefined;
-    setGeoJSON(map, SRC_ITEMS, itemsToGeoJSON(sel ? [...shown, sel] : shown, palette));
+    const { ours, events } = splitForMap(sel ? [...shown, sel] : shown);
+    setGeoJSON(map, SRC_ITEMS, itemsToGeoJSON(ours, palette));
+    setGeoJSON(map, SRC_EVENTS, itemsToGeoJSON(events, palette));
   }, [map, items, palette, state.feedFilter, state.selectedId, styleSeq]);
 
   // 팔레트 전환
@@ -141,8 +145,9 @@ export default function PulseMap() {
 
   // 선택·호버 강조
   useEffect(() => {
-    if (!map || !map.getLayer(LYR.selected)) return;
-    map.setFilter(LYR.selected, ['==', ['get', 'id'], state.selectedId ?? state.hoveredId ?? '']);
+    if (!map) return;
+    const filter: mapboxgl.FilterSpecification = ['==', ['get', 'id'], state.selectedId ?? state.hoveredId ?? ''];
+    for (const id of [LYR.selected, LYR.eventSelected]) if (map.getLayer(id)) map.setFilter(id, filter);
   }, [map, state.selectedId, state.hoveredId, styleSeq]);
 
   // 레이어 켜기·끄기 (한국 레이어는 처음 켤 때 데이터를 받는다)
