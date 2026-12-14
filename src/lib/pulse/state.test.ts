@@ -98,4 +98,13 @@ describe('pulseReducer', () => {
     expect(s.feedOpen).toBe(true);
     expect(s.quietAlerts).toBe(0);
   });
+
+  it('묶음 목록: 열면 회전 멈춤, 항목으로 이동·탭 변경·닫기 때 닫힘', () => {
+    const open = pulseReducer(s0, { type: 'showClusterList', lng: 1, lat: 2, ids: ['a', 'b'] });
+    expect(open.clusterList).toEqual({ lng: 1, lat: 2, ids: ['a', 'b'] });
+    expect(open.spinning).toBe(false);
+    expect(pulseReducer(open, { type: 'focus', lng: 1, lat: 2, itemId: 'a' }).clusterList).toBeNull();
+    expect(pulseReducer(open, { type: 'setFeedFilter', filter: 'security' }).clusterList).toBeNull();
+    expect(pulseReducer(open, { type: 'closeClusterList' }).clusterList).toBeNull();
+  });
 });

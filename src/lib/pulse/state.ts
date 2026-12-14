@@ -22,6 +22,7 @@ export function initialPulseState(wide: boolean, view: PulseView = 'globe'): Pul
     scenes: [],
     highlightedSceneId: null,
     agentDraft: null,
+    clusterList: null,
   };
 }
 
@@ -45,7 +46,8 @@ export function pulseReducer(s: PulseState, a: PulseAction): PulseState {
     case 'hover':
       return { ...s, hoveredId: a.id };
     case 'setFeedFilter':
-      return { ...s, feedFilter: a.filter };
+      // 묶음 구성이 바뀌므로 열린 목록은 닫는다
+      return { ...s, feedFilter: a.filter, clusterList: null };
     case 'toggleFeed':
       return { ...s, feedOpen: !s.feedOpen, quietAlerts: 0 };
     case 'setAgentOpen':
@@ -63,6 +65,7 @@ export function pulseReducer(s: PulseState, a: PulseAction): PulseState {
       const next: PulseState = {
         ...s,
         spinning: false,
+        clusterList: null,
         focus: { lng: a.lng, lat: a.lat, zoom: a.zoom ?? 11, seq: (s.focus?.seq ?? 0) + 1 },
       };
       return a.itemId ? pulseReducer(next, { type: 'select', id: a.itemId }) : next;
@@ -89,6 +92,10 @@ export function pulseReducer(s: PulseState, a: PulseAction): PulseState {
     case 'askAgent':
       return { ...s, agentOpen: true, agentDraft: { text: a.text, seq: (s.agentDraft?.seq ?? 0) + 1 } };
     case 'setView':
-      return { ...s, view: a.view, spinning: a.view === 'flat' ? false : s.spinning };
+      return { ...s, view: a.view, spinning: a.view === 'flat' ? false : s.spinning, clusterList: null };
+    case 'showClusterList':
+      return { ...s, spinning: false, clusterList: { lng: a.lng, lat: a.lat, ids: a.ids } };
+    case 'closeClusterList':
+      return { ...s, clusterList: null };
   }
 }

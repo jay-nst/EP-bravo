@@ -7,8 +7,8 @@ import { useSearchParams } from 'next/navigation';
 import type mapboxgl from 'mapbox-gl';
 import { Spinner } from '@naraspace-technology/nds/components';
 import { usePulse } from './PulseContext';
-import { findItem } from '@/lib/pulse/items';
-import { addCoastline, addPulseLayers, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJSON, SRC_ANALYSIS, SRC_ANALYSIS_IMAGE, SRC_ITEMS, SRC_SCENES } from '@/lib/pulse/map-layers';
+import { filterItems, findItem } from '@/lib/pulse/items';
+import { addCoastline, addPulseLayers, applyBorderOpacity, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJSON, SRC_ANALYSIS, SRC_ANALYSIS_IMAGE, SRC_ITEMS, SRC_SCENES } from '@/lib/pulse/map-layers';
 import { startRingPulse } from '@/lib/pulse/pulse-animation';
 import { PULSE_LAYERS, setLayerVisible } from '@/lib/pulse/layers';
 import { cornersFromPlacement, imageBoxesToGeo } from '@/lib/pulse/geo';
@@ -16,6 +16,7 @@ import { focusPadding } from '@/lib/pulse/focus-padding';
 import type { PulseView } from '@/types/pulse';
 import { applyLandWater, landWaterFromParam } from '@/lib/pulse/land-water';
 import CompareOverlay from './CompareOverlay';
+import ClusterList from './ClusterList';
 
 const EarthMap = dynamic(() => import('@/components/map/EarthMap'), {
   ssr: false,
@@ -80,11 +81,26 @@ export default function PulseMap() {
       const f = e.features![0].geometry as GeoJSON.Point;
       dispatch({ type: 'focus', lng: f.coordinates[0], lat: f.coordinates[1], zoom: Math.max(m.getZoom(), 5), itemId: id });
     });
+    // 숫자(묶음)를 누르면 확대 대신 그 안의 항목 목록
     m.on('click', LYR.clusters, (e) => {
       const f = e.features?.[0];
       if (!f) return;
       const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates;
-      dispatch({ type: 'focus', lng, lat, zoom: m.getZoom() + 2 });
+      const clusterId = f.properties?.cluster_id as number;
+      const count = f.properties?.point_count as number;
+      m.stop();
+      (m.getSource(SRC_ITEMS) as mapboxgl.GeoJSONSource).getClusterLeaves(clusterId, count, 0, (err, leaves) => {
+        if (err || !leaves) return;
+        dispatch({ type: 'showClusterList', lng, lat, ids: leaves.map((l) => l.properties?.id as string) });
+      });
+    });
+    // 빈 곳을 누르거나 직접 확대·축소하면 목록을 닫는다
+    m.on('click', (e) => {
+      if (!stateRef.current.clusterList) return;
+      if (m.queryRenderedFeatures(e.point, { layers: [LYR.clusters, LYR.points] }).length === 0) dispatch({ type: 'closeClusterList' });
+    });
+    m.on('zoomstart', (e) => {
+      if ('originalEvent' in e && e.originalEvent && stateRef.current.clusterList) dispatch({ type: 'closeClusterList' });
     });
     m.on('mousemove', LYR.points, (e) => {
       m.getCanvas().style.cursor = 'pointer';
@@ -110,8 +126,12 @@ export default function PulseMap() {
 
   // 항목 데이터
   useEffect(() => {
-    if (map) setGeoJSON(map, SRC_ITEMS, itemsToGeoJSON(items, palette));
-  }, [map, items, palette, styleSeq]);
+    // 피드에서 고른 주제만 지도에 남긴다 (알림 등으로 연 항목은 주제가 달라도 보이게)
+    if (!map) return;
+    const shown = filterItems(items, state.feedFilter);
+    const sel = state.selectedId && !shown.some((i) => i.id === state.selectedId) ? items.find((i) => i.id === state.selectedId) : undefined;
+    setGeoJSON(map, SRC_ITEMS, itemsToGeoJSON(sel ? [...shown, sel] : shown, palette));
+  }, [map, items, palette, state.feedFilter, state.selectedId, styleSeq]);
 
   // 팔레트 전환
   useEffect(() => { if (map) repaint(map, palette); }, [map, palette]);
@@ -168,6 +188,11 @@ export default function PulseMap() {
     applyFog(map, state.view);
   }, [map, state.view]);
 
+  // 국경·해안선 진하기 (스타일 전환 때 공용 값으로 돌아가므로 styleSeq 도 본다)
+  useEffect(() => {
+    if (map) applyBorderOpacity(map, state.view);
+  }, [map, state.view, styleSeq]);
+
   // 지구본 회전
   useEffect(() => {
     if (!map || !state.spinning || state.view === 'flat') return;
@@ -206,7 +231,7 @@ export default function PulseMap() {
   useEffect(() => {
     const t = setInterval(() => {
       const s = stateRef.current;
-      if (s.view === 'globe' && !s.spinning && !s.selectedId && !s.agentOpen && Date.now() - lastInteraction.current > IDLE_RESUME_MS) {
+      if (s.view === 'globe' && !s.spinning && !s.selectedId && !s.agentOpen && !s.clusterList && Date.now() - lastInteraction.current > IDLE_RESUME_MS) {
         dispatch({ type: 'setSpinning', spinning: true });
       }
     }, 5_000);
@@ -252,6 +277,7 @@ export default function PulseMap() {
         onMapReady={onMapReady}
       />
       {map && <CompareOverlay key={state.compareId ?? 'none'} map={map} styleSeq={styleSeq} />}
+      {map && <ClusterList map={map} />}
       <p className="pointer-events-none absolute bottom-6 right-8 text-body-xs-regular text-text-tertiary">
         © Mapbox © OpenStreetMap · NASA GIBS · USGS · NASA EONET
       </p>

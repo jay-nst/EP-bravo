@@ -1,12 +1,12 @@
 // src/lib/pulse/palette.test.ts
 import { describe, it, expect } from 'vitest';
-import { PALETTES, paletteFromParam, itemColor } from './palette';
+import { PALETTES, paletteFromParam, itemColor, groupColor } from './palette';
 
 describe('palette', () => {
   it('후보 3개, 모든 키가 #rrggbb', () => {
     expect(Object.keys(PALETTES)).toEqual(['a', 'b', 'c']);
     for (const p of Object.values(PALETTES)) {
-      for (const v of [p.high, p.medium, p.low, p.watchpoint, p.insight, p.alert, p.analysis, p.scene]) {
+      for (const v of [p.high, p.medium, p.low, p.watchpoint, p.insight, p.alert, p.analysis, p.scene, ...Object.values(p.group)]) {
         expect(v).toMatch(/^#[0-9a-f]{6}$/i);
       }
     }
@@ -25,5 +25,10 @@ describe('palette', () => {
     expect(itemColor(p, 'event', undefined)).toBe(p.low);
     expect(itemColor(p, 'watchpoint', 'high')).toBe(p.watchpoint);
     expect(itemColor(p, 'insight', undefined)).toBe(p.insight);
+  });
+
+  it('묶음 색: 4묶음 모두 있고 category 로 찾는다', () => {
+    for (const p of Object.values(PALETTES)) expect(Object.keys(p.group).sort()).toEqual(['climate', 'disaster', 'economy', 'security']);
+    expect(groupColor(PALETTES.a, 'shipyard')).toBe(PALETTES.a.group.security);
   });
 });

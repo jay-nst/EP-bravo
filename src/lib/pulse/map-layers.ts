@@ -1,8 +1,8 @@
 // src/lib/pulse/map-layers.ts
 // 상황판 지도 소스·레이어. 모든 add 함수는 여러 번 불려도 안전하다 (스타일 전환 후 onMapReady 재호출).
 import type mapboxgl from 'mapbox-gl';
-import type { BoardItem, ImageryScene } from '@/types/pulse';
-import { itemColor, type Palette } from './palette';
+import type { BoardItem, ImageryScene, PulseView } from '@/types/pulse';
+import { groupColor, type Palette } from './palette';
 
 export const SRC_ITEMS = 'pulse-items';
 export const SRC_SCENES = 'pulse-scenes';
@@ -30,7 +30,7 @@ export function itemsToGeoJSON(items: BoardItem[], palette: Palette): GeoJSON.Fe
     type: 'FeatureCollection',
     features: items.map((i) => ({
       type: 'Feature',
-      properties: { id: i.id, kind: i.kind, color: itemColor(palette, i.kind, i.severity), active: i.active ? 1 : 0 },
+      properties: { id: i.id, kind: i.kind, color: groupColor(palette, i.category), severity: i.severity ?? 'low', active: i.active ? 1 : 0 },
       geometry: { type: 'Point', coordinates: [i.lng, i.lat] },
     })),
   };
@@ -72,17 +72,21 @@ export function addPulseLayers(map: mapboxgl.Map, palette: Palette) {
   });
   add({
     id: LYR.ring, type: 'circle', source: SRC_ITEMS,
-    filter: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'active'], 1]],
+    // 외부 사건은 배경이라 심각한 것만 물결을 낸다
+    filter: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'active'], 1],
+      ['any', ['!=', ['get', 'kind'], 'event'], ['==', ['get', 'severity'], 'high']]],
     paint: { 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 1.5, 'circle-radius': 8, 'circle-stroke-opacity': 0.6 },
   });
   add({
     id: LYR.points, type: 'circle', source: SRC_ITEMS, filter: ['!', ['has', 'point_count']],
     paint: {
-      // 감시 지점은 속이 빈 고리, Insight 는 작은 점 + 흰 테두리, 사건은 채운 원
-      'circle-radius': ['match', ['get', 'kind'], 'watchpoint', 6, 'insight', 4.5, 5],
+      // 색은 주제 묶음. 감시 지점은 속이 빈 고리, Insight 는 점 + 흰 테두리 (주인공),
+      // 외부 사건(USGS·EONET)은 작고 흐린 배경 점
+      'circle-radius': ['match', ['get', 'kind'], 'watchpoint', 6, 'insight', 5, ['match', ['get', 'severity'], 'high', 4, 3]],
       'circle-color': ['match', ['get', 'kind'], 'watchpoint', 'rgba(14,14,16,0.6)', ['get', 'color']],
+      'circle-opacity': ['match', ['get', 'kind'], 'event', 0.5, 1],
       'circle-stroke-color': ['match', ['get', 'kind'], 'insight', '#ffffff', ['get', 'color']],
-      'circle-stroke-width': ['match', ['get', 'kind'], 'watchpoint', 2.5, 'insight', 1.2, 0.5],
+      'circle-stroke-width': ['match', ['get', 'kind'], 'watchpoint', 2.5, 'insight', 1.2, 0],
     },
   });
   add({
@@ -126,6 +130,37 @@ export function addCoastline(map: mapboxgl.Map) {
       'line-opacity': paint('line-opacity', 0.6) as number,
     },
   }, border);
+}
+
+/**
+ * 국경·해안선 진하기. 평면 지도는 선이 화면 전체에 깔려 지구본보다 훨씬 눈에 띄므로 낮춘다.
+ * 지구본 값은 공용 어두운 스타일(map-style-overrides)과 같게 되돌린다.
+ */
+export const BORDER_OPACITY: Record<PulseView, Record<string, number>> = {
+  globe: { 'admin-0-boundary': 0.6, 'admin-0-boundary-disputed': 0.6, 'admin-0-boundary-bg': 0.3, [LYR.coastline]: 0.6 },
+  // 국경 밑 번짐 선(bg)은 확대할수록 넓게 퍼져 선이 굵어 보이므로 평면에서는 끈다
+  flat: { 'admin-0-boundary': 0.22, 'admin-0-boundary-disputed': 0.22, 'admin-0-boundary-bg': 0, [LYR.coastline]: 0.22 },
+};
+
+/** 평면 지도 선 굵기. 기본 스타일은 확대할수록 굵어지는데, 여기서는 거의 그대로 가늘게 둔다 */
+export const FLAT_BORDER_WIDTH: mapboxgl.Expression = ['interpolate', ['linear'], ['zoom'], 1, 0.5, 6, 0.7, 12, 0.9];
+const FLAT_WIDTH_LAYERS = ['admin-0-boundary', 'admin-0-boundary-disputed', LYR.coastline];
+
+/** 지구본으로 돌아갈 때 되돌릴 스타일 원래 굵기 */
+const originalWidth = new WeakMap<mapboxgl.Map, Map<string, unknown>>();
+
+export function applyBorderOpacity(map: mapboxgl.Map, view: PulseView) {
+  for (const [id, opacity] of Object.entries(BORDER_OPACITY[view])) {
+    if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', opacity);
+  }
+  let saved = originalWidth.get(map);
+  if (!saved) originalWidth.set(map, (saved = new Map()));
+  for (const id of FLAT_WIDTH_LAYERS) {
+    if (!map.getLayer(id)) continue;
+    if (!saved.has(id)) saved.set(id, map.getPaintProperty(id, 'line-width'));
+    const width = view === 'flat' ? FLAT_BORDER_WIDTH : saved.get(id);
+    if (width !== undefined) map.setPaintProperty(id, 'line-width', width as mapboxgl.Expression | number);
+  }
 }
 
 /** 데이터 색이 바뀌면(팔레트 전환) 다시 칠한다 */

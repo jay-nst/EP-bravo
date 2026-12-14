@@ -6,6 +6,8 @@ export type Corners = [LngLat, LngLat, LngLat, LngLat];
 export type BBox = [number, number, number, number]; // west, south, east, north
 
 export type BoardItemKind = 'event' | 'watchpoint' | 'insight';
+/** 주제 묶음. 항목 category 에서 정해진다 (labels.ts) */
+export type ItemGroup = 'disaster' | 'security' | 'economy' | 'climate';
 export type Severity = 'low' | 'medium' | 'high';
 export type AnalysisType = 'change-detection' | 'burn-area';
 
@@ -101,7 +103,7 @@ export interface Order {
   eta: string; // YYYY-MM-DD
 }
 
-export type FeedFilter = 'all' | BoardItemKind | 'alert';
+export type FeedFilter = 'all' | BoardItemKind | 'alert' | ItemGroup;
 
 /** globe = 회전하는 3D 지구본, flat = 가벼운 2D 평면 지도 */
 export type PulseView = 'globe' | 'flat';
@@ -128,6 +130,8 @@ export interface PulseState {
   scenes: ImageryScene[];
   highlightedSceneId: string | null;
   agentDraft: { text: string; seq: number } | null; // 버튼으로 Agent 에 질문 보내기
+  /** 지도 숫자(묶음)를 눌러 연 목록 */
+  clusterList: { lng: number; lat: number; ids: string[] } | null;
 }
 
 export type PulseAction =
@@ -148,7 +152,9 @@ export type PulseAction =
   | { type: 'setScenes'; scenes: ImageryScene[] }
   | { type: 'highlightScene'; id: string | null }
   | { type: 'askAgent'; text: string }
-  | { type: 'setView'; view: PulseView };
+  | { type: 'setView'; view: PulseView }
+  | { type: 'showClusterList'; lng: number; lat: number; ids: string[] }
+  | { type: 'closeClusterList' };
 
 export type AgentCard =
   | { kind: 'imagery'; scenes: ImageryScene[] }

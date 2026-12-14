@@ -1,6 +1,7 @@
 // src/lib/pulse/map-layers.test.ts
 import { describe, it, expect } from 'vitest';
-import { itemsToGeoJSON, scenesToGeoJSON } from './map-layers';
+import type mapboxgl from 'mapbox-gl';
+import { applyBorderOpacity, BORDER_OPACITY, FLAT_BORDER_WIDTH, itemsToGeoJSON, LYR, scenesToGeoJSON } from './map-layers';
 import { PALETTES } from './palette';
 import { findItem } from './items';
 import type { ImageryScene } from '@/types/pulse';
@@ -23,5 +24,35 @@ describe('scenesToGeoJSON', () => {
     };
     const fc = scenesToGeoJSON([scene], 's1');
     expect(fc.features[0].properties).toMatchObject({ id: 's1', highlighted: 1 });
+  });
+});
+
+describe('applyBorderOpacity', () => {
+  const fakeMap = (ids: string[]) => {
+    const set: Record<string, unknown> = {};
+    const map = {
+      getLayer: (id: string) => (ids.includes(id) ? { id } : undefined),
+      getPaintProperty: (id: string, prop: string) => set[`${id}.${prop}`] ?? (prop === 'line-width' ? 1.5 : undefined),
+      setPaintProperty: (id: string, prop: string, v: unknown) => { set[`${id}.${prop}`] = v; },
+    } as unknown as mapboxgl.Map;
+    return { map, set };
+  };
+
+  it('평면 지도는 국경·해안선을 지구본보다 흐리게', () => {
+    for (const id of Object.keys(BORDER_OPACITY.flat)) {
+      expect(BORDER_OPACITY.flat[id]).toBeLessThan(BORDER_OPACITY.globe[id]);
+    }
+  });
+
+  it('있는 레이어에만 칠하고 지구본으로 돌아가면 원래 값', () => {
+    const { map, set } = fakeMap(['admin-0-boundary', LYR.coastline]);
+    applyBorderOpacity(map, 'flat');
+    expect(set).toEqual({
+      'admin-0-boundary.line-opacity': 0.22, [`${LYR.coastline}.line-opacity`]: 0.22,
+      'admin-0-boundary.line-width': FLAT_BORDER_WIDTH, [`${LYR.coastline}.line-width`]: FLAT_BORDER_WIDTH,
+    });
+    applyBorderOpacity(map, 'globe');
+    expect(set['admin-0-boundary.line-opacity']).toBe(0.6);
+    expect(set['admin-0-boundary.line-width']).toBe(1.5);
   });
 });

@@ -4,17 +4,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { BoardItem, FeedFilter } from '@/types/pulse';
 import { usePulse } from './PulseContext';
-import { sortByRecent } from '@/lib/pulse/items';
+import { filterItems, sortByRecent } from '@/lib/pulse/items';
 import { findAlert } from '@/lib/pulse/alerts';
-import { categoryLabel, KIND_LABEL } from '@/lib/pulse/labels';
-import { itemColor } from '@/lib/pulse/palette';
+import { categoryLabel, groupOf, GROUP_LABEL, isGroup, KIND_LABEL } from '@/lib/pulse/labels';
+import { groupColor } from '@/lib/pulse/palette';
 
 const FILTERS: { id: FeedFilter; label: string }[] = [
   { id: 'all', label: '전체' },
   { id: 'alert', label: '알림' },
-  { id: 'event', label: '사건' },
-  { id: 'watchpoint', label: '감시 지점' },
-  { id: 'insight', label: 'Insight' },
+  ...(Object.entries(GROUP_LABEL) as [FeedFilter, string][]).map(([id, label]) => ({ id, label })),
 ];
 
 function timeAgo(iso: string | undefined, now: number): string {
@@ -34,15 +32,15 @@ export default function FeedPanel() {
   }, []);
 
   const rows = useMemo(() => {
+    const f = state.feedFilter;
+    // 주제 탭에서는 그 주제 항목의 알림만
     const alerts = state.firedAlertIds
       .map((id) => findAlert(id))
       .filter((a): a is NonNullable<typeof a> => !!a)
-      .map((a) => ({ key: a.id, item: items.find((i) => i.id === a.itemId), alert: a.message }));
-    const filtered = state.feedFilter === 'all' || state.feedFilter === 'alert'
-      ? items
-      : items.filter((i) => i.kind === state.feedFilter);
-    const list = state.feedFilter === 'alert' ? [] : sortByRecent(filtered).slice(0, 80).map((i) => ({ key: i.id, item: i, alert: null as string | null }));
-    return state.feedFilter === 'all' || state.feedFilter === 'alert' ? [...alerts, ...list] : list;
+      .map((a) => ({ key: a.id, item: items.find((i) => i.id === a.itemId), alert: a.message }))
+      .filter((r) => !isGroup(f) || (r.item && groupOf(r.item.category) === f));
+    const list = f === 'alert' ? [] : sortByRecent(filterItems(items, f)).slice(0, 80).map((i) => ({ key: i.id, item: i, alert: null as string | null }));
+    return f === 'all' || f === 'alert' || isGroup(f) ? [...alerts, ...list] : list;
   }, [items, state.feedFilter, state.firedAlertIds]);
 
   const open = (item: BoardItem | undefined) => {
@@ -72,7 +70,9 @@ export default function FeedPanel() {
       <div className="flex gap-4 overflow-x-auto px-12 py-8">
         {FILTERS.map((f) => (
           <button key={f.id} type="button" aria-pressed={state.feedFilter === f.id} onClick={() => dispatch({ type: 'setFeedFilter', filter: f.id })}
-            className={`shrink-0 rounded-sm px-10 py-6 text-body-xs-regular font-medium ${state.feedFilter === f.id ? 'bg-bg-primary text-text-interactive-primary' : 'text-text-tertiary'}`}>
+            className={`flex shrink-0 items-center gap-6 rounded-sm px-10 py-6 text-body-xs-regular font-medium ${state.feedFilter === f.id ? 'bg-bg-primary text-text-interactive-primary' : 'text-text-tertiary'}`}>
+            {/* 주제 탭의 점이 지도 색 범례를 겸한다 */}
+            {isGroup(f.id) && <span className="size-6 rounded-full" style={{ background: palette.group[f.id] }} />}
             {f.label}
           </button>
         ))}
@@ -84,12 +84,13 @@ export default function FeedPanel() {
               onMouseEnter={() => dispatch({ type: 'hover', id: item.id })}
               onMouseLeave={() => dispatch({ type: 'hover', id: null })}
               className={`flex w-full gap-10 rounded-sm px-8 py-8 text-left transition-colors hover:bg-bg-primary ${state.hoveredId === item.id || state.selectedId === item.id ? 'bg-bg-primary' : ''}`}>
-              <span className="mt-6 size-8 shrink-0 rounded-full" style={{ background: alert ? palette.alert : itemColor(palette, item.kind, item.severity) }} />
+              <span className="mt-6 size-8 shrink-0 rounded-full" style={{ background: alert ? palette.alert : groupColor(palette, item.category) }} />
               <span className="min-w-0">
                 <span className="block text-body-xs-regular text-text-tertiary">
                   {alert ? '알림' : KIND_LABEL[item.kind]} · {categoryLabel(item.category)}{item.occurredAt && !alert ? ` · ${timeAgo(item.occurredAt, now)}` : ''}
                 </span>
-                <span className="block truncate text-body-sm-medium text-text-primary">{alert ?? item.title}</span>
+                {/* 외부 사건은 배경 — 우리 감시 지점·Insight 보다 한 단계 흐리게 */}
+                <span className={`block truncate text-body-sm-medium ${!alert && item.kind === 'event' ? 'text-text-secondary' : 'text-text-primary'}`}>{alert ?? item.title}</span>
                 {alert && <span className="block truncate text-body-xs-regular text-text-tertiary">{item.title}</span>}
               </span>
             </button>
