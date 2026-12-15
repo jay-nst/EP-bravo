@@ -46,8 +46,8 @@ export default function CompareOverlay({ map, styleSeq }: { map: mapboxgl.Map; s
         map.addSource(SRC, { type: 'canvas', canvas, coordinates: cornersFromPlacement(placement), animate: false });
       }
       if (!map.getLayer(LAYER)) {
-        // 산불 심각도 오버레이가 사진 위에 오도록 분석 레이어 아래에 둔다
-        const beforeId = map.getLayer(LYR.analysisImage) ? LYR.analysisImage : map.getLayer(LYR.analysisFill) ? LYR.analysisFill : undefined;
+        // 지도 점(감시 지점·선택 고리)과 산불 심각도 오버레이가 사진 위에 오도록 상황판 레이어 맨 아래에 둔다
+        const beforeId = [LYR.eventRing, LYR.analysisImage, LYR.analysisFill].find((id) => map.getLayer(id));
         map.addLayer({ id: LAYER, type: 'raster', source: SRC, paint: { 'raster-fade-duration': 300 } }, beforeId);
       }
       refreshCanvas(map);
