@@ -25,7 +25,8 @@ export const WATCHPOINTS: BoardItem[] = [
     summary: '신형 유도탄 구축함 최현함이 일반 부두에서 조선소로 옮겨 정박했습니다. 후속 장비 탑재 작업이 진행 중인 것으로 보입니다.',
     lng: 125.38, lat: 38.73, occurredAt: '2026-04-30T02:00:00Z',
     thumbnailUrl: '/pulse/nampo-after.webp',
-    compare: nkCompare('nampo', '2025.04.25', '2026.04.30', { center: [125.395, 38.735], widthKm: 6.0, aspect: NK_ASPECT }),
+    // 배치는 Esri 위성 영상과 해안선·부두를 맞춰 잡았다 (2026-12-15)
+    compare: nkCompare('nampo', '2025.04.25', '2026.04.30', { center: [125.4128, 38.7265], widthKm: 4.7, aspect: NK_ASPECT }),
     analysis: {
       type: 'change-detection',
       summary: '2025년 4월 대비 조선소 안벽에 대형 전투함 1척이 새로 정박했고, 석탄 부두와 일반 부두의 적치·선박 배치가 바뀌었습니다.',
@@ -143,7 +144,8 @@ export const WATCHPOINTS: BoardItem[] = [
       before: { url: '/climate/santa-rosa-before.jpg', date: '2026.04.20' },
       after: { url: '/climate/santa-rosa-after.jpg', date: '2026.06.09' },
       credit: 'EP Agent 분석',
-      placement: { center: [-120.10, 33.96], widthKm: 32, aspect: 468 / 614 },
+      // 배치는 Esri 위성 영상과 섬 해안선을 맞춰 잡았다 (2026-12-15)
+      placement: { center: [-120.1065, 33.9492], widthKm: 26, aspect: 468 / 614 },
     },
     analysis: {
       type: 'burn-area',
