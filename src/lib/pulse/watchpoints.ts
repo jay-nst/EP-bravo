@@ -23,7 +23,7 @@ export const WATCHPOINTS: BoardItem[] = [
   wp({
     id: 'wp-nampo', title: '남포 조선소', category: 'shipyard', severity: 'high', active: true,
     summary: '신형 유도탄 구축함 최현함이 일반 부두에서 조선소로 옮겨 정박했습니다. 후속 장비 탑재 작업이 진행 중인 것으로 보입니다.',
-    lng: 125.38, lat: 38.73, occurredAt: '2026-04-30T02:00:00Z',
+    lng: 125.391, lat: 38.717, occurredAt: '2026-04-30T02:00:00Z',
     thumbnailUrl: '/pulse/nampo-after.webp',
     // 배치는 Esri 위성 영상과 해안선·부두를 맞춰 잡았다 (2026-12-15)
     compare: nkCompare('nampo', '2025.04.25', '2026.04.30', { center: [125.4128, 38.7265], widthKm: 4.7, aspect: NK_ASPECT }),

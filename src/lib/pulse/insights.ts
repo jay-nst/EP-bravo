@@ -13,7 +13,7 @@ export const INSIGHTS: BoardItem[] = [
   insight({
     id: 'in-nk-shipyards', title: '위성이 포착한 북한 5대 조선소 구조 변화',
     summary: '남포·신포·마양도·청진·라진의 전후 영상으로 신형 구축함과 잠수함 활동을 추적했습니다.',
-    category: 'shipyard', lng: 125.38, lat: 38.73, occurredAt: '2026-05-08T00:00:00Z',
+    category: 'shipyard', lng: 125.391, lat: 38.717, occurredAt: '2026-05-08T00:00:00Z',
     thumbnailUrl: '/pulse/nampo-after.webp', href: '/interactive/north-korean-shipyards',
     sourceUrl: `${EP}/satellite-imagery-changes-five-major-north-korean-shipyards-ports`,
     relatedIds: ['wp-nampo', 'wp-sinpo', 'wp-mayang', 'wp-chongjin', 'wp-rajin'],
