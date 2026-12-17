@@ -74,9 +74,15 @@ describe('coverageAges', () => {
     const nx = a.x1 - a.x0 + 1;
     const x = Math.floor(lngToTileX(SANTA_ROSA.lng, a.level));
     const y = Math.floor(latToTileY(SANTA_ROSA.lat, a.level));
-    // 띠가 지점에서 5km 안쪽으로 비껴갈 수 있어 지점 둘레 칸 중 가장 최근 값을 본다
+    // 띠가 지점에서 5km 안쪽으로 비껴갈 수 있어 지점 둘레 칸(약 ±6km) 중 가장 최근 값을 본다
     let best = Infinity;
-    for (let dy = -12; dy <= 12; dy++) for (let dx = -12; dx <= 12; dx++) best = Math.min(best, ages[(y - a.y0 + dy) * nx + (x - a.x0 + dx)]);
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const cx = x - a.x0 + dx;
+        const cy = y - a.y0 + dy;
+        if (cx >= 0 && cx < nx && cy >= 0 && cy <= a.y1 - a.y0) best = Math.min(best, ages[cy * nx + cx]);
+      }
+    }
     expect(best).toBeLessThan(10);
   });
   it('12월 극야(북위 75도 위)는 전부 안개', () => {
