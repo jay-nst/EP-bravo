@@ -40,8 +40,8 @@ const TERRAIN_PITCH = 60;
 const TERRAIN_DEMO = { lng: 127.515, lat: 37.815, zoom: 12.4 };
 /** 관측 신선도 시연용 촬영 지점 (감시 지점이 아니라 피드에는 나오지 않는다) */
 const DEMO_SPOTS = [{ id: 'demo-gapyeong', lng: TERRAIN_DEMO.lng, lat: TERRAIN_DEMO.lat }];
-/** 칸 사이 틈 (칸 한 변 대비) */
-const COVERAGE_INSET = 0.06;
+/** 칸 사이 틈 (칸 한 변 대비). 은은하게 이어 보이도록 틈 없이 */
+const COVERAGE_INSET = 0;
 /** 칸 계산을 다시 할 간격 (위성이 지나가며 칸이 바뀐다) */
 const COVERAGE_REFRESH_MS = 10 * 60_000;
 
@@ -64,8 +64,7 @@ export default function PulseMap() {
   const ramp = infoRampFromParam(params.get('grid'));
   const rampRef = useRef(ramp);
   const terrainOn = state.activeLayers.includes('terrain');
-  // 칸은 위에서 내려다볼 때만 (3D 에서는 영상과 등고선만)
-  const coverageOn = state.activeLayers.includes('coverage') && !terrainOn;
+  const coverageOn = state.activeLayers.includes('coverage');
   const spots = useMemo(() => [...items.filter((i) => i.kind === 'watchpoint').map(({ id, lng, lat }) => ({ id, lng, lat })), ...DEMO_SPOTS], [items]);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const [map, setMap] = useState<mapboxgl.Map | null>(null);

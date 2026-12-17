@@ -44,7 +44,7 @@ export function paletteFromParam(param: string | null): Palette {
   return param && Object.hasOwn(PALETTES, param) ? PALETTES[param as Palette['id']] : PALETTES.a;
 }
 
-/** 정보 화면(칸·등고선) 색 후보. ?grid=a|b|c 로 바꿔 본다. 위성 영상 위에 얹으므로 속은 옅게, 테두리는 또렷하게 */
+/** 정보 화면(칸·등고선) 색 후보. ?grid=a|b|c 로 바꿔 본다. 위성 영상 위에 은은하게 (시티즈 스카이라인 정보 화면 정도) */
 export interface InfoRamp {
   id: 'a' | 'b' | 'c';
   name: string;
@@ -60,22 +60,22 @@ export interface InfoRamp {
 export const INFO_RAMPS: Record<InfoRamp['id'], InfoRamp> = {
   a: {
     id: 'a', name: '청록 관측',
-    coverage: ['rgba(54,207,201,0.28)', 'rgba(54,207,201,0.18)', 'rgba(64,169,255,0.12)', 'rgba(120,140,200,0.08)'],
-    coverageLine: ['rgba(54,207,201,0.95)', 'rgba(54,207,201,0.7)', 'rgba(64,169,255,0.55)', 'rgba(160,175,220,0.4)'],
+    coverage: ['rgba(54,207,201,0.16)', 'rgba(54,207,201,0.1)', 'rgba(64,169,255,0.07)', 'rgba(120,140,200,0.04)'],
+    coverageLine: ['rgba(54,207,201,0.32)', 'rgba(54,207,201,0.22)', 'rgba(64,169,255,0.16)', 'rgba(160,175,220,0.1)'],
     burn: ['rgba(250,219,20,0.35)', 'rgba(255,169,64,0.4)', 'rgba(255,77,79,0.45)', 'rgba(168,7,26,0.6)'],
     burnLine: 'rgba(255,236,200,0.7)',
   },
   b: {
     id: 'b', name: '신호등',
-    coverage: ['rgba(74,222,128,0.28)', 'rgba(163,230,53,0.2)', 'rgba(250,204,21,0.14)', 'rgba(251,146,60,0.1)'],
-    coverageLine: ['rgba(74,222,128,0.95)', 'rgba(163,230,53,0.75)', 'rgba(250,204,21,0.6)', 'rgba(251,146,60,0.5)'],
+    coverage: ['rgba(74,222,128,0.16)', 'rgba(163,230,53,0.11)', 'rgba(250,204,21,0.08)', 'rgba(251,146,60,0.06)'],
+    coverageLine: ['rgba(74,222,128,0.32)', 'rgba(163,230,53,0.24)', 'rgba(250,204,21,0.18)', 'rgba(251,146,60,0.14)'],
     burn: ['rgba(245,215,110,0.35)', 'rgba(245,165,36,0.4)', 'rgba(229,72,77,0.45)', 'rgba(122,31,43,0.6)'],
     burnLine: 'rgba(255,255,255,0.6)',
   },
   c: {
     id: 'c', name: '흰 선',
-    coverage: ['rgba(255,255,255,0.22)', 'rgba(255,255,255,0.14)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.04)'],
-    coverageLine: ['rgba(255,255,255,0.95)', 'rgba(255,255,255,0.65)', 'rgba(255,255,255,0.4)', 'rgba(255,255,255,0.25)'],
+    coverage: ['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.05)', 'rgba(255,255,255,0.02)'],
+    coverageLine: ['rgba(255,255,255,0.3)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0.13)', 'rgba(255,255,255,0.08)'],
     burn: ['rgba(255,214,10,0.35)', 'rgba(255,149,0,0.4)', 'rgba(255,59,48,0.45)', 'rgba(142,11,11,0.6)'],
     burnLine: 'rgba(255,255,255,0.75)',
   },

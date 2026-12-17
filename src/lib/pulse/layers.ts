@@ -72,15 +72,15 @@ export const TERRAIN_EXAGGERATION = 1.3;
 const TERRAIN_DEM = 'mapbox://mapbox.mapbox-terrain-dem-v1';
 
 const coverageLayer: PulseLayerDef = {
-  id: 'coverage', label: '관측 신선도 (칸)', group: 'info', mapLayerIds: [LYR_COVERAGE, LYR_COVERAGE_LINE], hideInTerrain: true,
+  id: 'coverage', label: '관측 신선도 (칸)', group: 'info', mapLayerIds: [LYR_COVERAGE, LYR_COVERAGE_LINE],
   add: (map, beforeId) => {
     if (!map.getSource(SRC_COVERAGE)) map.addSource(SRC_COVERAGE, { type: 'geojson', data: EMPTY });
-    // 격자는 옅은 fill + 또렷한 테두리 (heatmap 은 값이 아니라 점 밀도라 쓰지 않는다)
+    // 격자는 시티즈 스카이라인 정보 화면처럼 은은하게: 살짝 물든 속 + 가는 선 (heatmap 은 값이 아니라 점 밀도라 쓰지 않는다)
     if (!map.getLayer(LYR_COVERAGE)) {
       map.addLayer({ id: LYR_COVERAGE, type: 'fill', source: SRC_COVERAGE, layout: { visibility: 'none' }, paint: { 'fill-antialias': false, 'fill-color': 'rgba(0,0,0,0)' } }, beforeId);
     }
     if (!map.getLayer(LYR_COVERAGE_LINE)) {
-      map.addLayer({ id: LYR_COVERAGE_LINE, type: 'line', source: SRC_COVERAGE, layout: { visibility: 'none' }, paint: { 'line-width': 1.4, 'line-color': 'rgba(0,0,0,0)' } }, beforeId);
+      map.addLayer({ id: LYR_COVERAGE_LINE, type: 'line', source: SRC_COVERAGE, layout: { visibility: 'none' }, paint: { 'line-width': 0.6, 'line-color': 'rgba(0,0,0,0)' } }, beforeId);
     }
   },
 };
