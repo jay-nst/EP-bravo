@@ -31,9 +31,10 @@ describe('gibsTileUrl', () => {
 });
 
 describe('PULSE_LAYERS', () => {
-  it('전 세계 3 + 한국 4, id 고유', () => {
+  it('전 세계 3 + 한국 4 + 정보 화면 3, id 고유', () => {
     expect(PULSE_LAYERS.filter((l) => l.group === 'global')).toHaveLength(3);
     expect(PULSE_LAYERS.filter((l) => l.group === 'korea')).toHaveLength(4);
+    expect(PULSE_LAYERS.filter((l) => l.group === 'info').map((l) => l.id)).toEqual(['terrain', 'coverage', 'burn']);
     const ids = PULSE_LAYERS.map((l) => l.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
@@ -46,6 +47,16 @@ describe('ensureLayer / setLayerVisible', () => {
     ensureLayer(map, def);
     ensureLayer(map, def);
     for (const id of def.mapLayerIds) expect(layers.get(id)!.layout.visibility).toBe('none');
+  });
+  it('지형은 레이어와 함께 지도 지형을 켜고 끈다', () => {
+    const { map } = fakeMap();
+    let terrain: unknown = null;
+    Object.assign(map, { getTerrain: () => terrain, setTerrain: (t: unknown) => { terrain = t; } });
+    const def = PULSE_LAYERS.find((l) => l.id === 'terrain')!;
+    setLayerVisible(map, def, true);
+    expect(terrain).toMatchObject({ source: 'pulse-src-terrain' });
+    setLayerVisible(map, def, false);
+    expect(terrain).toBeNull();
   });
   it('보이기·숨기기', () => {
     const { map, layers } = fakeMap();

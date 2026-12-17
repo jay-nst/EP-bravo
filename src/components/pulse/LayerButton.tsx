@@ -3,16 +3,26 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { usePulse } from './PulseContext';
-import { PULSE_LAYERS } from '@/lib/pulse/layers';
+import { PULSE_LAYERS, type PulseLayerDef } from '@/lib/pulse/layers';
+import { findItem } from '@/lib/pulse/items';
 
 const GROUPS = [
   { id: 'global', label: '전 세계' },
   { id: 'korea', label: '한국' },
+  { id: 'info', label: '정보 화면' },
 ] as const;
+
+/** 한 곳에만 있는 데이터는 켤 때 그곳으로 날아간다 */
+const FOCUS_ZOOM = 10.6;
 
 export default function LayerButton() {
   const { state, dispatch } = usePulse();
   const [open, setOpen] = useState(false);
+  const toggle = (l: PulseLayerDef, on: boolean) => {
+    dispatch({ type: 'setLayer', layerId: l.id, on });
+    const item = on && l.focusItemId ? findItem(l.focusItemId) : undefined;
+    if (item) dispatch({ type: 'focus', lng: item.lng, lat: item.lat, zoom: FOCUS_ZOOM, itemId: item.id });
+  };
   const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -42,7 +52,7 @@ export default function LayerButton() {
                 const on = state.activeLayers.includes(l.id);
                 return (
                   <label key={l.id} className="flex cursor-pointer items-center gap-8 rounded-sm px-8 py-6 hover:bg-bg-primary">
-                    <input type="checkbox" checked={on} onChange={() => dispatch({ type: 'setLayer', layerId: l.id, on: !on })} className="accent-[var(--accent)]" />
+                    <input type="checkbox" checked={on} onChange={() => toggle(l, !on)} className="accent-[var(--accent)]" />
                     <span className="text-body-sm-regular text-text-primary">{l.label}</span>
                   </label>
                 );

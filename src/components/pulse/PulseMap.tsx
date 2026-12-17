@@ -1,7 +1,7 @@
 // src/components/pulse/PulseMap.tsx
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import type mapboxgl from 'mapbox-gl';
@@ -10,7 +10,9 @@ import { usePulse } from './PulseContext';
 import { filterItems, findItem } from '@/lib/pulse/items';
 import { addCoastline, addPulseLayers, applyBorderOpacity, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJSON, splitForMap, SRC_ANALYSIS, SRC_ANALYSIS_IMAGE, SRC_EVENTS, SRC_ITEMS, SRC_SCENES } from '@/lib/pulse/map-layers';
 import { startRingPulse } from '@/lib/pulse/pulse-animation';
-import { PULSE_LAYERS, setLayerVisible } from '@/lib/pulse/layers';
+import { applyInfoRamp, PULSE_LAYERS, setLayerVisible, SRC_COVERAGE } from '@/lib/pulse/layers';
+import { areaContains, coverageAges, coverageArea, coverageToGeoJSON, viewArea, type CoverageArea } from '@/lib/pulse/coverage';
+import { infoRampFromParam } from '@/lib/pulse/palette';
 import { cornersFromPlacement, imageBoxesToGeo } from '@/lib/pulse/geo';
 import { focusPadding } from '@/lib/pulse/focus-padding';
 import type { PulseView } from '@/types/pulse';
@@ -32,19 +34,32 @@ const IDLE_RESUME_MS = 45_000;
 /** 누르고 가리킬 수 있는 점 (우리 항목 + 외부 사건) */
 const POINT_LAYERS = [LYR.points, LYR.eventPoints];
 
-/** 3D 지구본의 대기·별. 평면 지도에서는 끈다 (그리는 비용만 들고 보이지 않음) */
-function applyFog(m: mapboxgl.Map, view: PulseView) {
+/** 지형을 켜면 지도를 이만큼 기울여 높낮이가 보이게 한다 */
+const TERRAIN_PITCH = 55;
+/** 칸 계산을 다시 할 간격 (위성이 지나가며 칸이 바뀐다) */
+const COVERAGE_REFRESH_MS = 10 * 60_000;
+
+/** 3D 지구본의 대기·별. 평면 지도에서는 끈다 (그리는 비용만 들고 보이지 않음). 지형을 켜 기울이면 지평선이 보여 평면에도 넣는다 */
+function applyFog(m: mapboxgl.Map, view: PulseView, terrain: boolean) {
   m.setFog(view === 'globe'
     ? { color: 'rgb(12,14,20)', 'high-color': 'rgb(30,40,70)', 'horizon-blend': 0.06, 'space-color': 'rgb(6,7,10)', 'star-intensity': 0.35 }
-    : null);
+    : terrain
+      ? { color: 'rgb(12,14,20)', 'high-color': 'rgb(30,40,70)', 'horizon-blend': 0.12, 'space-color': 'rgb(6,7,10)', 'star-intensity': 0 }
+      : null);
 }
 
 export default function PulseMap() {
   const { state, dispatch, items, palette } = usePulse();
   // 상황판은 테마와 상관없이 어두운 지구본 (설계)
   const mapStyleId = 'dark' as const;
-  const landWater = landWaterFromParam(useSearchParams().get('land'));
+  const params = useSearchParams();
+  const landWater = landWaterFromParam(params.get('land'));
   const landWaterRef = useRef(landWater);
+  const ramp = infoRampFromParam(params.get('grid'));
+  const rampRef = useRef(ramp);
+  const coverageOn = state.activeLayers.includes('coverage');
+  const terrainOn = state.activeLayers.includes('terrain');
+  const spots = useMemo(() => items.filter((i) => i.kind === 'watchpoint').map(({ id, lng, lat }) => ({ id, lng, lat })), [items]);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const [map, setMap] = useState<mapboxgl.Map | null>(null);
   const [styleSeq, setStyleSeq] = useState(0);
@@ -54,6 +69,7 @@ export default function PulseMap() {
   useEffect(() => {
     stateRef.current = state;
     paletteRef.current = palette;
+    rampRef.current = ramp;
   });
   const lastInteraction = useRef(0);
   useEffect(() => { lastInteraction.current = Date.now(); }, []);
@@ -64,11 +80,12 @@ export default function PulseMap() {
   // 스타일 전환 때마다 다시 불린다 — 모든 add 는 멱등
   const onMapReady = useCallback((m: mapboxgl.Map) => {
     mapRef.current = m;
-    applyFog(m, stateRef.current.view);
+    applyFog(m, stateRef.current.view, stateRef.current.activeLayers.includes('terrain'));
     applyLandWater(m, landWaterRef.current);
     // 위성·한국 레이어는 지도 라벨 아래에 둔다
     const beforeId = m.getStyle()?.layers.find((l) => l.type === 'symbol')?.id;
     for (const def of PULSE_LAYERS) def.add(m, beforeId);
+    applyInfoRamp(m, rampRef.current);
     addCoastline(m);
     addPulseLayers(m, paletteRef.current);
     loadedLayerData.current.clear();
@@ -140,6 +157,42 @@ export default function PulseMap() {
   // 팔레트 전환
   useEffect(() => { if (map) repaint(map, palette); }, [map, palette]);
 
+  // 정보 화면 색 후보 (?grid=)
+  useEffect(() => { if (map) applyInfoRamp(map, ramp); }, [map, ramp]);
+
+  // 관측 신선도 칸: 화면이 계산한 범위를 벗어나거나 칸 단계가 바뀔 때만 다시 계산
+  useEffect(() => {
+    if (!map || !coverageOn) return;
+    let done: CoverageArea | null = null;
+    const update = (force: boolean) => {
+      const b = map.getBounds();
+      if (!b) return;
+      const bounds: [number, number, number, number] = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+      const next = coverageArea(bounds, map.getZoom());
+      if (!force && done && done.level === next.level && areaContains(done, viewArea(bounds, done.level))) return;
+      done = next;
+      setGeoJSON(map, SRC_COVERAGE, coverageToGeoJSON(next, coverageAges(next, Date.now(), spots)));
+    };
+    const onMoveEnd = () => update(false);
+    update(true);
+    map.on('moveend', onMoveEnd);
+    const t = setInterval(() => update(true), COVERAGE_REFRESH_MS);
+    return () => {
+      map.off('moveend', onMoveEnd);
+      clearInterval(t);
+    };
+  }, [map, coverageOn, spots, styleSeq]);
+
+  // 지형: 켜면 기울여 높낮이를 보이고, 끄면 바로 위에서 보는 시점으로
+  const terrainWasOn = useRef(false);
+  useEffect(() => {
+    if (!map || terrainWasOn.current === terrainOn) return;
+    terrainWasOn.current = terrainOn;
+    applyFog(map, stateRef.current.view, terrainOn);
+    if (terrainOn && map.getZoom() >= 5) map.easeTo({ pitch: TERRAIN_PITCH, duration: 1200 });
+    if (!terrainOn && map.getPitch() > 0) map.easeTo({ pitch: 0, duration: 800 });
+  }, [map, terrainOn]);
+
   // 물결
   useEffect(() => (map ? startRingPulse(map) : undefined), [map, styleSeq]);
 
@@ -175,7 +228,8 @@ export default function PulseMap() {
       { feedOpen: s.feedOpen, detailOpen: s.selectedId !== null && !(s.agentOpen || s.agentPinned), agentOpen: s.agentOpen || s.agentPinned },
       map.getContainer().clientWidth,
     );
-    map.flyTo({ center: [state.focus.lng, state.focus.lat], zoom: state.focus.zoom, padding, speed: 1.1, curve: 1.5, essential: true });
+    const pitch = s.activeLayers.includes('terrain') ? { pitch: TERRAIN_PITCH } : {};
+    map.flyTo({ center: [state.focus.lng, state.focus.lat], zoom: state.focus.zoom, padding, ...pitch, speed: 1.1, curve: 1.5, essential: true });
   }, [map, state.focus]);
 
   // 3D 지구본 ↔ 2D 평면 (지도를 새로 만들지 않고 투영만 바꾼다)
@@ -187,10 +241,10 @@ export default function PulseMap() {
       // 돌던 지구본에서 평면으로 넘어오면 아시아가 가운데 오게 (확대해 보던 곳은 그대로)
       if (name === 'mercator' && map.getZoom() <= 3) {
         map.stop();
-        map.jumpTo({ center: [127, 25], zoom: 1.8, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+        map.jumpTo({ center: [127, 25], zoom: 1.8, pitch: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
       }
     }
-    applyFog(map, state.view);
+    applyFog(map, state.view, stateRef.current.activeLayers.includes('terrain'));
   }, [map, state.view]);
 
   // 국경·해안선 진하기 (스타일 전환 때 공용 값으로 돌아가므로 styleSeq 도 본다)
@@ -211,9 +265,9 @@ export default function PulseMap() {
       // 확대된 상태거나 패널 여백이 남아 있으면 먼저 지구본 크기로 물러난다
       const pad = map.getPadding();
       const padded = [pad.left, pad.right, pad.top, pad.bottom].some((v) => (v ?? 0) > 0);
-      if (map.getZoom() > 3 || padded) {
+      if (map.getZoom() > 3 || padded || map.getPitch() > 0) {
         // 이동 때 넣은 패널 여백도 함께 걷어 지구본을 다시 가운데로
-        map.easeTo({ center: [c.lng - 4, c.lat], zoom: 1.8, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 2500 });
+        map.easeTo({ center: [c.lng - 4, c.lat], zoom: 1.8, pitch: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 2500 });
         return;
       }
       map.easeTo({ center: [c.lng - 4, c.lat], duration: 1000, easing: (n) => n });

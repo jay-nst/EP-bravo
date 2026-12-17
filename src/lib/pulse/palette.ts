@@ -44,6 +44,47 @@ export function paletteFromParam(param: string | null): Palette {
   return param && Object.hasOwn(PALETTES, param) ? PALETTES[param as Palette['id']] : PALETTES.a;
 }
 
+/** 정보 화면(칸·등고선) 색 후보. ?grid=a|b|c 로 바꿔 본다 */
+export interface InfoRamp {
+  id: 'a' | 'b' | 'c';
+  name: string;
+  /** 관측 신선도 칸: 6시간 안 · 하루 안 · 사흘 안 · 일주일 안 · 안개(일주일 넘게 못 봄) */
+  coverage: [string, string, string, string, string];
+  /** 칸 사이 틈 */
+  coverageGap: string;
+  /** 연소 강도 등고선: 낮음 · 중간 · 높음 · 매우 높음 */
+  burn: [string, string, string, string];
+  burnLine: string;
+}
+
+export const INFO_RAMPS: Record<InfoRamp['id'], InfoRamp> = {
+  a: {
+    id: 'a', name: '청록 관측',
+    coverage: ['rgba(54,207,201,0.55)', 'rgba(54,207,201,0.3)', 'rgba(64,169,255,0.2)', 'rgba(70,90,170,0.16)', 'rgba(4,6,12,0.62)'],
+    coverageGap: 'rgba(4,6,12,0.45)',
+    burn: ['rgba(250,219,20,0.35)', 'rgba(255,169,64,0.4)', 'rgba(255,77,79,0.45)', 'rgba(168,7,26,0.6)'],
+    burnLine: 'rgba(255,236,200,0.7)',
+  },
+  b: {
+    id: 'b', name: '신호등',
+    coverage: ['rgba(74,222,128,0.5)', 'rgba(163,230,53,0.3)', 'rgba(250,204,21,0.22)', 'rgba(251,146,60,0.18)', 'rgba(6,8,14,0.6)'],
+    coverageGap: 'rgba(6,8,14,0.45)',
+    burn: ['rgba(245,215,110,0.35)', 'rgba(245,165,36,0.4)', 'rgba(229,72,77,0.45)', 'rgba(122,31,43,0.6)'],
+    burnLine: 'rgba(255,255,255,0.6)',
+  },
+  c: {
+    id: 'c', name: '야간 투시',
+    coverage: ['rgba(255,255,255,0.4)', 'rgba(200,215,235,0.24)', 'rgba(140,160,190,0.16)', 'rgba(90,105,135,0.12)', 'rgba(0,0,0,0.68)'],
+    coverageGap: 'rgba(0,0,0,0.5)',
+    burn: ['rgba(255,214,10,0.35)', 'rgba(255,149,0,0.4)', 'rgba(255,59,48,0.45)', 'rgba(142,11,11,0.6)'],
+    burnLine: 'rgba(255,255,255,0.75)',
+  },
+};
+
+export function infoRampFromParam(param: string | null): InfoRamp {
+  return param && Object.hasOwn(INFO_RAMPS, param) ? INFO_RAMPS[param as InfoRamp['id']] : INFO_RAMPS.a;
+}
+
 export function itemColor(p: Palette, kind: BoardItemKind, severity: Severity | undefined): string {
   if (kind === 'watchpoint') return p.watchpoint;
   if (kind === 'insight') return p.insight;

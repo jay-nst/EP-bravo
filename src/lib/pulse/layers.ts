@@ -1,12 +1,17 @@
 // src/lib/pulse/layers.ts
 import type mapboxgl from 'mapbox-gl';
+import type { InfoRamp } from './palette';
 
 export interface PulseLayerDef {
   id: string;
   label: string;
-  group: 'global' | 'korea';
+  group: 'global' | 'korea' | 'info';
   mapLayerIds: string[];
   dataUrl?: string; // GeoJSON 을 받아 setData 해야 하는 레이어
+  /** 레이어가 아닌 지도 설정(지형 등)을 켜고 끈다 */
+  onToggle?: (map: mapboxgl.Map, on: boolean) => void;
+  /** 켜면 이 항목으로 날아간다 (데이터가 한 곳에만 있는 레이어) */
+  focusItemId?: string;
   /** sourceId 와 layer 들을 추가한다. 이미 있으면 아무것도 하지 않는다 */
   add: (map: mapboxgl.Map, beforeId: string | undefined) => void;
 }
@@ -50,6 +55,81 @@ function geojsonLayer(id: string, label: string, dataUrl: string, layers: (sourc
   };
 }
 
+// ---- 정보 화면: 칸(관측 신선도)·등고선(연소 강도)·지형 ----------------------------
+export const SRC_COVERAGE = 'pulse-src-coverage';
+const LYR_COVERAGE = 'pulse-lyr-coverage';
+const LYR_COVERAGE_GAP = 'pulse-lyr-coverage-gap';
+const SRC_BURN = 'pulse-src-burn';
+const LYR_BURN = 'pulse-lyr-burn';
+const LYR_BURN_LINE = 'pulse-lyr-burn-line';
+const SRC_TERRAIN = 'pulse-src-terrain';
+const SRC_TERRAIN_SHADE = 'pulse-src-terrain-shade';
+const LYR_TERRAIN_SHADE = 'pulse-lyr-terrain-shade';
+/** 산타로사 섬 최고점이 480m 남짓이라 1 배로는 납작해 보인다 */
+export const TERRAIN_EXAGGERATION = 1.8;
+const TERRAIN_DEM = 'mapbox://mapbox.mapbox-terrain-dem-v1';
+
+const coverageLayer: PulseLayerDef = {
+  id: 'coverage', label: '관측 신선도 (칸)', group: 'info', mapLayerIds: [LYR_COVERAGE, LYR_COVERAGE_GAP],
+  add: (map, beforeId) => {
+    if (!map.getSource(SRC_COVERAGE)) map.addSource(SRC_COVERAGE, { type: 'geojson', data: EMPTY });
+    // 격자는 fill + antialias 끔 (heatmap 은 값이 아니라 점 밀도라 쓰지 않는다)
+    if (!map.getLayer(LYR_COVERAGE)) {
+      map.addLayer({ id: LYR_COVERAGE, type: 'fill', source: SRC_COVERAGE, layout: { visibility: 'none' }, paint: { 'fill-antialias': false, 'fill-color': 'rgba(0,0,0,0)' } }, beforeId);
+    }
+    if (!map.getLayer(LYR_COVERAGE_GAP)) {
+      map.addLayer({ id: LYR_COVERAGE_GAP, type: 'line', source: SRC_COVERAGE, layout: { visibility: 'none' }, paint: { 'line-width': 1, 'line-color': 'rgba(0,0,0,0)' } }, beforeId);
+    }
+  },
+};
+
+const burnLayer: PulseLayerDef = {
+  id: 'burn', label: '산불 연소 강도 (등고선)', group: 'info', dataUrl: '/data/pulse/santa-rosa-burn-contours.json',
+  mapLayerIds: [LYR_BURN, LYR_BURN_LINE], focusItemId: 'wp-santa-rosa',
+  add: (map, beforeId) => {
+    if (!map.getSource(SRC_BURN)) map.addSource(SRC_BURN, { type: 'geojson', data: EMPTY });
+    // 단계는 '값 ≥ 임계' 영역이라 포개진다. 낮은 단계가 먼저 들어 있어 높은 단계가 위에 얹힌다
+    if (!map.getLayer(LYR_BURN)) {
+      map.addLayer({ id: LYR_BURN, type: 'fill', source: SRC_BURN, layout: { visibility: 'none' }, paint: { 'fill-color': 'rgba(0,0,0,0)' } }, beforeId);
+    }
+    if (!map.getLayer(LYR_BURN_LINE)) {
+      map.addLayer({ id: LYR_BURN_LINE, type: 'line', source: SRC_BURN, layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 13, 1.4], 'line-color': 'rgba(0,0,0,0)' } }, beforeId);
+    }
+  },
+};
+
+const terrainLayer: PulseLayerDef = {
+  id: 'terrain', label: '지형 3D', group: 'info', mapLayerIds: [LYR_TERRAIN_SHADE],
+  add: (map, beforeId) => {
+    // 지형과 음영은 소스를 따로 둔다 (같은 소스를 쓰면 Mapbox 가 화질 경고를 낸다)
+    if (!map.getSource(SRC_TERRAIN)) map.addSource(SRC_TERRAIN, { type: 'raster-dem', url: TERRAIN_DEM, tileSize: 512, maxzoom: 14 });
+    if (!map.getSource(SRC_TERRAIN_SHADE)) map.addSource(SRC_TERRAIN_SHADE, { type: 'raster-dem', url: TERRAIN_DEM, tileSize: 512, maxzoom: 14 });
+    if (!map.getLayer(LYR_TERRAIN_SHADE)) {
+      map.addLayer({
+        id: LYR_TERRAIN_SHADE, type: 'hillshade', source: SRC_TERRAIN_SHADE, layout: { visibility: 'none' },
+        paint: { 'hillshade-exaggeration': 0.45, 'hillshade-shadow-color': '#000000', 'hillshade-highlight-color': 'rgba(255,255,255,0.22)', 'hillshade-accent-color': '#000000' },
+      }, beforeId);
+    }
+  },
+  onToggle: (map, on) => {
+    const has = !!map.getTerrain();
+    if (on && !has) map.setTerrain({ source: SRC_TERRAIN, exaggeration: TERRAIN_EXAGGERATION });
+    if (!on && has) map.setTerrain(null);
+  },
+};
+
+/** 정보 화면 색 후보를 칠한다 (레이어를 만든 뒤·후보를 바꿀 때) */
+export function applyInfoRamp(map: mapboxgl.Map, ramp: InfoRamp) {
+  if (map.getLayer(LYR_COVERAGE)) {
+    map.setPaintProperty(LYR_COVERAGE, 'fill-color', ['match', ['get', 'bucket'], 0, ramp.coverage[0], 1, ramp.coverage[1], 2, ramp.coverage[2], 3, ramp.coverage[3], ramp.coverage[4]]);
+  }
+  if (map.getLayer(LYR_COVERAGE_GAP)) map.setPaintProperty(LYR_COVERAGE_GAP, 'line-color', ramp.coverageGap);
+  if (map.getLayer(LYR_BURN)) {
+    map.setPaintProperty(LYR_BURN, 'fill-color', ['match', ['get', 'level'], 0, ramp.burn[0], 1, ramp.burn[1], 2, ramp.burn[2], ramp.burn[3]]);
+  }
+  if (map.getLayer(LYR_BURN_LINE)) map.setPaintProperty(LYR_BURN_LINE, 'line-color', ramp.burnLine);
+}
+
 export const PULSE_LAYERS: PulseLayerDef[] = [
   rasterLayer('truecolor', '오늘의 실제 색 영상', 'VIIRS_NOAA20_CorrectedReflectance_TrueColor', 9, 'jpg', 0.9),
   rasterLayer('clouds', '구름', 'MODIS_Aqua_Cloud_Fraction_Day', 6, 'png', 0.6),
@@ -83,6 +163,10 @@ export const PULSE_LAYERS: PulseLayerDef[] = [
       'circle-opacity': 0.85,
     },
   }]),
+  // 음영이 칸·등고선 아래에 깔리도록 지형을 먼저 넣는다
+  terrainLayer,
+  coverageLayer,
+  burnLayer,
 ];
 
 export function findLayer(id: string): PulseLayerDef | undefined {
@@ -97,4 +181,5 @@ export function setLayerVisible(map: mapboxgl.Map, def: PulseLayerDef, visible: 
   for (const id of def.mapLayerIds) {
     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
   }
+  def.onToggle?.(map, visible);
 }

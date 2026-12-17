@@ -1,6 +1,6 @@
 // src/lib/pulse/palette.test.ts
 import { describe, it, expect } from 'vitest';
-import { PALETTES, paletteFromParam, itemColor, groupColor } from './palette';
+import { PALETTES, paletteFromParam, itemColor, groupColor, INFO_RAMPS, infoRampFromParam } from './palette';
 
 describe('palette', () => {
   it('후보 3개, 모든 키가 #rrggbb', () => {
@@ -30,5 +30,19 @@ describe('palette', () => {
   it('묶음 색: 4묶음 모두 있고 category 로 찾는다', () => {
     for (const p of Object.values(PALETTES)) expect(Object.keys(p.group).sort()).toEqual(['climate', 'disaster', 'economy', 'security']);
     expect(groupColor(PALETTES.a, 'shipyard')).toBe(PALETTES.a.group.security);
+  });
+});
+
+describe('infoRamp', () => {
+  it('?grid= 후보, 모르는 값은 a', () => {
+    expect(infoRampFromParam(null).id).toBe('a');
+    expect(infoRampFromParam('b').id).toBe('b');
+    expect(infoRampFromParam('toString').id).toBe('a');
+  });
+  it('칸 5단계·등고선 4단계', () => {
+    for (const r of Object.values(INFO_RAMPS)) {
+      expect(r.coverage).toHaveLength(5);
+      expect(r.burn).toHaveLength(4);
+    }
   });
 });
