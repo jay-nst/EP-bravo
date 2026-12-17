@@ -12,6 +12,8 @@ export interface PulseLayerDef {
   onToggle?: (map: mapboxgl.Map, on: boolean) => void;
   /** 켜면 이 항목으로 날아간다 (데이터가 한 곳에만 있는 레이어) */
   focusItemId?: string;
+  /** 3D 지형을 켜 기울이면 숨긴다 (원근 때문에 같은 넓이 비교가 깨지는 칸) */
+  hideInTerrain?: boolean;
   /** sourceId 와 layer 들을 추가한다. 이미 있으면 아무것도 하지 않는다 */
   add: (map: mapboxgl.Map, beforeId: string | undefined) => void;
 }
@@ -64,13 +66,13 @@ const LYR_BURN = 'pulse-lyr-burn';
 const LYR_BURN_LINE = 'pulse-lyr-burn-line';
 const SRC_TERRAIN = 'pulse-src-terrain';
 const SRC_SATELLITE = 'pulse-src-satellite';
-const LYR_SATELLITE = 'pulse-lyr-satellite';
-/** 산타로사 섬 최고점이 480m 남짓이라 1 배로는 납작해 보인다 */
-export const TERRAIN_EXAGGERATION = 1.8;
+export const LYR_SATELLITE = 'pulse-lyr-satellite';
+/** 실제 높이보다 조금만 키운다 (가평 일대는 1,000m 넘는 산이 있어 1 배로도 기복이 보인다) */
+export const TERRAIN_EXAGGERATION = 1.3;
 const TERRAIN_DEM = 'mapbox://mapbox.mapbox-terrain-dem-v1';
 
 const coverageLayer: PulseLayerDef = {
-  id: 'coverage', label: '관측 신선도 (칸)', group: 'info', mapLayerIds: [LYR_COVERAGE, LYR_COVERAGE_LINE],
+  id: 'coverage', label: '관측 신선도 (칸)', group: 'info', mapLayerIds: [LYR_COVERAGE, LYR_COVERAGE_LINE], hideInTerrain: true,
   add: (map, beforeId) => {
     if (!map.getSource(SRC_COVERAGE)) map.addSource(SRC_COVERAGE, { type: 'geojson', data: EMPTY });
     // 격자는 옅은 fill + 또렷한 테두리 (heatmap 은 값이 아니라 점 밀도라 쓰지 않는다)
@@ -99,7 +101,8 @@ const burnLayer: PulseLayerDef = {
 };
 
 const terrainLayer: PulseLayerDef = {
-  id: 'terrain', label: '3D 위성 지형', group: 'info', mapLayerIds: [LYR_SATELLITE],
+  // 위성 영상은 칸(2D)·지형(3D) 어느 쪽을 켜도 깔리므로 PulseMap 이 따로 켜고 끈다
+  id: 'terrain', label: '3D 위성 지형', group: 'info', mapLayerIds: [],
   add: (map, beforeId) => {
     if (!map.getSource(SRC_TERRAIN)) map.addSource(SRC_TERRAIN, { type: 'raster-dem', url: TERRAIN_DEM, tileSize: 512, maxzoom: 14 });
     // 바탕을 위성 영상으로 덮고 그 위에 칸·등고선을 얹는다 (지형을 켜면 영상이 산 모양대로 휜다)

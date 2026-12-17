@@ -22,8 +22,8 @@ describe('타일 좌표', () => {
 
 describe('gridLevel', () => {
   it('확대할수록 칸이 잘게, 끝은 막는다', () => {
-    expect(gridLevel(1.8)).toBe(5);
-    expect(gridLevel(10.6)).toBe(14);
+    expect(gridLevel(1.8)).toBe(6);
+    expect(gridLevel(10.6)).toBe(15);
     expect(gridLevel(-5)).toBe(3);
     expect(gridLevel(22)).toBe(16);
   });
@@ -32,11 +32,11 @@ describe('gridLevel', () => {
 describe('coverageArea', () => {
   it('지구본 단계는 지구 전체', () => {
     const a = coverageArea([-180, -85, 180, 85], 1.8);
-    expect(a).toEqual({ level: 5, x0: 0, x1: 31, y0: 0, y1: 31 });
+    expect(a).toEqual({ level: 6, x0: 0, x1: 63, y0: 0, y1: 63 });
   });
   it('확대하면 화면 둘레만, 칸 수는 상한 안', () => {
     const a = coverageArea(SANTA_VIEW, 10.6);
-    expect(a.level).toBe(14);
+    expect(a.level).toBe(15);
     expect((a.x1 - a.x0 + 1) * (a.y1 - a.y0 + 1)).toBeLessThanOrEqual(16_000);
   });
   it('너무 넓으면 한 단계씩 굵게', () => {

@@ -54,6 +54,9 @@ export default function LayerButton() {
                   <label key={l.id} className="flex cursor-pointer items-center gap-8 rounded-sm px-8 py-6 hover:bg-bg-primary">
                     <input type="checkbox" checked={on} onChange={() => toggle(l, !on)} className="accent-[var(--accent)]" />
                     <span className="text-body-sm-regular text-text-primary">{l.label}</span>
+                    {on && l.hideInTerrain && state.activeLayers.includes('terrain') && (
+                      <span className="ml-auto text-body-xs-regular text-text-tertiary">3D에서는 숨김</span>
+                    )}
                   </label>
                 );
               })}

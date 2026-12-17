@@ -10,7 +10,7 @@ import { usePulse } from './PulseContext';
 import { filterItems, findItem } from '@/lib/pulse/items';
 import { addCoastline, addPulseLayers, applyBorderOpacity, itemsToGeoJSON, LYR, repaint, scenesToGeoJSON, setGeoJSON, splitForMap, SRC_ANALYSIS, SRC_ANALYSIS_IMAGE, SRC_EVENTS, SRC_ITEMS, SRC_SCENES } from '@/lib/pulse/map-layers';
 import { startRingPulse } from '@/lib/pulse/pulse-animation';
-import { applyInfoRamp, PULSE_LAYERS, setLayerVisible, SRC_COVERAGE } from '@/lib/pulse/layers';
+import { applyInfoRamp, LYR_SATELLITE, PULSE_LAYERS, setLayerVisible, SRC_COVERAGE } from '@/lib/pulse/layers';
 import { areaContains, coverageAges, coverageArea, coverageToGeoJSON, viewArea, type CoverageArea } from '@/lib/pulse/coverage';
 import { infoRampFromParam } from '@/lib/pulse/palette';
 import { cornersFromPlacement, imageBoxesToGeo } from '@/lib/pulse/geo';
@@ -63,8 +63,9 @@ export default function PulseMap() {
   const landWaterRef = useRef(landWater);
   const ramp = infoRampFromParam(params.get('grid'));
   const rampRef = useRef(ramp);
-  const coverageOn = state.activeLayers.includes('coverage');
   const terrainOn = state.activeLayers.includes('terrain');
+  // 칸은 위에서 내려다볼 때만 (3D 에서는 영상과 등고선만)
+  const coverageOn = state.activeLayers.includes('coverage') && !terrainOn;
   const spots = useMemo(() => [...items.filter((i) => i.kind === 'watchpoint').map(({ id, lng, lat }) => ({ id, lng, lat })), ...DEMO_SPOTS], [items]);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const [map, setMap] = useState<mapboxgl.Map | null>(null);
@@ -214,7 +215,7 @@ export default function PulseMap() {
   useEffect(() => {
     if (!map) return;
     for (const def of PULSE_LAYERS) {
-      const on = state.activeLayers.includes(def.id);
+      const on = state.activeLayers.includes(def.id) && !(def.hideInTerrain && state.activeLayers.includes('terrain'));
       setLayerVisible(map, def, on);
       if (on && def.dataUrl && !loadedLayerData.current.has(def.id)) {
         loadedLayerData.current.add(def.id);
@@ -225,6 +226,12 @@ export default function PulseMap() {
       }
     }
   }, [map, state.activeLayers, styleSeq]);
+
+  // 위성 영상 바탕: 칸(2D)이나 지형(3D)을 켜면 깐다
+  const satelliteOn = state.activeLayers.includes('coverage') || terrainOn;
+  useEffect(() => {
+    if (map && map.getLayer(LYR_SATELLITE)) map.setLayoutProperty(LYR_SATELLITE, 'visibility', satelliteOn ? 'visible' : 'none');
+  }, [map, satelliteOn, styleSeq]);
 
   // 이동
   useEffect(() => {

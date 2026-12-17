@@ -1,7 +1,7 @@
 // src/lib/pulse/coverage.ts
 // 관측 신선도 칸: 칸 가운데 지점을 우리 위성이 마지막으로 찍은 지 몇 시간 지났는가.
 // 위성 궤도는 청사진용 모의 값이다 (극궤도 12기, 폭 40km 띠 + 감시 지점 촬영 띠). 같은 시각이면 같은 결과.
-// 칸은 지도 타일 격자라 화면에서 늘 비슷한 크기(약 45~90px)로 보인다. 지구본 단계는 지구 전체.
+// 칸은 지도 타일 격자라 화면에서 늘 비슷한 크기(약 23~45px)로 보인다. 지구본 단계는 지구 전체.
 
 export interface CoverageSpot {
   id: string;
@@ -37,9 +37,9 @@ const WINDOW_H = AGE_BUCKETS_H[AGE_BUCKETS_H.length - 1];
 /** 해가 이 높이 아래면 광학 위성은 찍지 못한다 (태양 천정각 cos) */
 const MIN_SUN_COS = 0.15;
 
-/** 화면 확대 단계 → 칸 단계. 512px 타일 하나를 8×8 로 나눈 크기 (약 64px) */
+/** 화면 확대 단계 → 칸 단계. 512px 타일 하나를 16×16 으로 나눈 크기 (약 32px) */
 export function gridLevel(zoom: number): number {
-  return Math.max(3, Math.min(16, Math.round(zoom) + 3));
+  return Math.max(3, Math.min(16, Math.round(zoom) + 4));
 }
 
 export function lngToTileX(lng: number, level: number): number {
