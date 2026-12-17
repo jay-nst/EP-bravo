@@ -35,7 +35,13 @@ const IDLE_RESUME_MS = 45_000;
 const POINT_LAYERS = [LYR.points, LYR.eventPoints];
 
 /** 지형을 켜면 지도를 이만큼 기울여 높낮이가 보이게 한다 */
-const TERRAIN_PITCH = 55;
+const TERRAIN_PITCH = 60;
+/** 멀리서 지형을 켜면 날아갈 곳: 산과 강이 있어 높낮이가 잘 보이는 가평 북한강 일대 */
+const TERRAIN_DEMO = { lng: 127.515, lat: 37.815, zoom: 12.4 };
+/** 관측 신선도 시연용 촬영 지점 (감시 지점이 아니라 피드에는 나오지 않는다) */
+const DEMO_SPOTS = [{ id: 'demo-gapyeong', lng: TERRAIN_DEMO.lng, lat: TERRAIN_DEMO.lat }];
+/** 칸 사이 틈 (칸 한 변 대비) */
+const COVERAGE_INSET = 0.06;
 /** 칸 계산을 다시 할 간격 (위성이 지나가며 칸이 바뀐다) */
 const COVERAGE_REFRESH_MS = 10 * 60_000;
 
@@ -59,7 +65,7 @@ export default function PulseMap() {
   const rampRef = useRef(ramp);
   const coverageOn = state.activeLayers.includes('coverage');
   const terrainOn = state.activeLayers.includes('terrain');
-  const spots = useMemo(() => items.filter((i) => i.kind === 'watchpoint').map(({ id, lng, lat }) => ({ id, lng, lat })), [items]);
+  const spots = useMemo(() => [...items.filter((i) => i.kind === 'watchpoint').map(({ id, lng, lat }) => ({ id, lng, lat })), ...DEMO_SPOTS], [items]);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const [map, setMap] = useState<mapboxgl.Map | null>(null);
   const [styleSeq, setStyleSeq] = useState(0);
@@ -171,7 +177,7 @@ export default function PulseMap() {
       const next = coverageArea(bounds, map.getZoom());
       if (!force && done && done.level === next.level && areaContains(done, viewArea(bounds, done.level))) return;
       done = next;
-      setGeoJSON(map, SRC_COVERAGE, coverageToGeoJSON(next, coverageAges(next, Date.now(), spots)));
+      setGeoJSON(map, SRC_COVERAGE, coverageToGeoJSON(next, coverageAges(next, Date.now(), spots), COVERAGE_INSET));
     };
     const onMoveEnd = () => update(false);
     update(true);
@@ -183,15 +189,16 @@ export default function PulseMap() {
     };
   }, [map, coverageOn, spots, styleSeq]);
 
-  // 지형: 켜면 기울여 높낮이를 보이고, 끄면 바로 위에서 보는 시점으로
+  // 지형: 켜면 기울여 높낮이를 보이고(멀리 있으면 가평으로), 끄면 바로 위에서 보는 시점으로
   const terrainWasOn = useRef(false);
   useEffect(() => {
     if (!map || terrainWasOn.current === terrainOn) return;
     terrainWasOn.current = terrainOn;
     applyFog(map, stateRef.current.view, terrainOn);
-    if (terrainOn && map.getZoom() >= 5) map.easeTo({ pitch: TERRAIN_PITCH, duration: 1200 });
+    if (terrainOn && map.getZoom() >= 7) map.easeTo({ pitch: TERRAIN_PITCH, duration: 1200 });
+    else if (terrainOn) dispatch({ type: 'focus', ...TERRAIN_DEMO });
     if (!terrainOn && map.getPitch() > 0) map.easeTo({ pitch: 0, duration: 800 });
-  }, [map, terrainOn]);
+  }, [map, terrainOn, dispatch]);
 
   // 물결
   useEffect(() => (map ? startRingPulse(map) : undefined), [map, styleSeq]);

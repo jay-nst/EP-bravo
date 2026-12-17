@@ -44,14 +44,14 @@ export function paletteFromParam(param: string | null): Palette {
   return param && Object.hasOwn(PALETTES, param) ? PALETTES[param as Palette['id']] : PALETTES.a;
 }
 
-/** 정보 화면(칸·등고선) 색 후보. ?grid=a|b|c 로 바꿔 본다 */
+/** 정보 화면(칸·등고선) 색 후보. ?grid=a|b|c 로 바꿔 본다. 위성 영상 위에 얹으므로 속은 옅게, 테두리는 또렷하게 */
 export interface InfoRamp {
   id: 'a' | 'b' | 'c';
   name: string;
-  /** 관측 신선도 칸: 6시간 안 · 하루 안 · 사흘 안 · 일주일 안 · 안개(일주일 넘게 못 봄) */
-  coverage: [string, string, string, string, string];
-  /** 칸 사이 틈 */
-  coverageGap: string;
+  /** 관측 신선도 칸 속: 6시간 안 · 하루 안 · 사흘 안 · 일주일 안 (그보다 오래 못 본 칸은 그리지 않는다) */
+  coverage: [string, string, string, string];
+  /** 관측 신선도 칸 테두리 (같은 순서) */
+  coverageLine: [string, string, string, string];
   /** 연소 강도 등고선: 낮음 · 중간 · 높음 · 매우 높음 */
   burn: [string, string, string, string];
   burnLine: string;
@@ -60,22 +60,22 @@ export interface InfoRamp {
 export const INFO_RAMPS: Record<InfoRamp['id'], InfoRamp> = {
   a: {
     id: 'a', name: '청록 관측',
-    coverage: ['rgba(54,207,201,0.55)', 'rgba(54,207,201,0.3)', 'rgba(64,169,255,0.2)', 'rgba(70,90,170,0.16)', 'rgba(4,6,12,0.62)'],
-    coverageGap: 'rgba(4,6,12,0.45)',
+    coverage: ['rgba(54,207,201,0.28)', 'rgba(54,207,201,0.18)', 'rgba(64,169,255,0.12)', 'rgba(120,140,200,0.08)'],
+    coverageLine: ['rgba(54,207,201,0.95)', 'rgba(54,207,201,0.7)', 'rgba(64,169,255,0.55)', 'rgba(160,175,220,0.4)'],
     burn: ['rgba(250,219,20,0.35)', 'rgba(255,169,64,0.4)', 'rgba(255,77,79,0.45)', 'rgba(168,7,26,0.6)'],
     burnLine: 'rgba(255,236,200,0.7)',
   },
   b: {
     id: 'b', name: '신호등',
-    coverage: ['rgba(74,222,128,0.5)', 'rgba(163,230,53,0.3)', 'rgba(250,204,21,0.22)', 'rgba(251,146,60,0.18)', 'rgba(6,8,14,0.6)'],
-    coverageGap: 'rgba(6,8,14,0.45)',
+    coverage: ['rgba(74,222,128,0.28)', 'rgba(163,230,53,0.2)', 'rgba(250,204,21,0.14)', 'rgba(251,146,60,0.1)'],
+    coverageLine: ['rgba(74,222,128,0.95)', 'rgba(163,230,53,0.75)', 'rgba(250,204,21,0.6)', 'rgba(251,146,60,0.5)'],
     burn: ['rgba(245,215,110,0.35)', 'rgba(245,165,36,0.4)', 'rgba(229,72,77,0.45)', 'rgba(122,31,43,0.6)'],
     burnLine: 'rgba(255,255,255,0.6)',
   },
   c: {
-    id: 'c', name: '야간 투시',
-    coverage: ['rgba(255,255,255,0.4)', 'rgba(200,215,235,0.24)', 'rgba(140,160,190,0.16)', 'rgba(90,105,135,0.12)', 'rgba(0,0,0,0.68)'],
-    coverageGap: 'rgba(0,0,0,0.5)',
+    id: 'c', name: '흰 선',
+    coverage: ['rgba(255,255,255,0.22)', 'rgba(255,255,255,0.14)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.04)'],
+    coverageLine: ['rgba(255,255,255,0.95)', 'rgba(255,255,255,0.65)', 'rgba(255,255,255,0.4)', 'rgba(255,255,255,0.25)'],
     burn: ['rgba(255,214,10,0.35)', 'rgba(255,149,0,0.4)', 'rgba(255,59,48,0.45)', 'rgba(142,11,11,0.6)'],
     burnLine: 'rgba(255,255,255,0.75)',
   },

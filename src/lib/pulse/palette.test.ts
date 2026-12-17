@@ -39,9 +39,10 @@ describe('infoRamp', () => {
     expect(infoRampFromParam('b').id).toBe('b');
     expect(infoRampFromParam('toString').id).toBe('a');
   });
-  it('칸 5단계·등고선 4단계', () => {
+  it('칸 4단계(속·테두리)·등고선 4단계', () => {
     for (const r of Object.values(INFO_RAMPS)) {
-      expect(r.coverage).toHaveLength(5);
+      expect(r.coverage).toHaveLength(4);
+      expect(r.coverageLine).toHaveLength(4);
       expect(r.burn).toHaveLength(4);
     }
   });

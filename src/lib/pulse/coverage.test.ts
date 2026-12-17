@@ -22,21 +22,21 @@ describe('타일 좌표', () => {
 
 describe('gridLevel', () => {
   it('확대할수록 칸이 잘게, 끝은 막는다', () => {
-    expect(gridLevel(1.8)).toBe(7);
-    expect(gridLevel(10.6)).toBe(16);
+    expect(gridLevel(1.8)).toBe(5);
+    expect(gridLevel(10.6)).toBe(14);
     expect(gridLevel(-5)).toBe(3);
-    expect(gridLevel(22)).toBe(17);
+    expect(gridLevel(22)).toBe(16);
   });
 });
 
 describe('coverageArea', () => {
-  it('지구본 단계는 지구 전체 64×64', () => {
+  it('지구본 단계는 지구 전체', () => {
     const a = coverageArea([-180, -85, 180, 85], 1.8);
-    expect(a).toEqual({ level: 6, x0: 0, x1: 63, y0: 0, y1: 63 });
+    expect(a).toEqual({ level: 5, x0: 0, x1: 31, y0: 0, y1: 31 });
   });
   it('확대하면 화면 둘레만, 칸 수는 상한 안', () => {
     const a = coverageArea(SANTA_VIEW, 10.6);
-    expect(a.level).toBe(16);
+    expect(a.level).toBe(14);
     expect((a.x1 - a.x0 + 1) * (a.y1 - a.y0 + 1)).toBeLessThanOrEqual(16_000);
   });
   it('너무 넓으면 한 단계씩 굵게', () => {
@@ -89,21 +89,25 @@ describe('coverageAges', () => {
   it('지구 전체에서 최근 칸과 안개 칸이 섞인다', () => {
     const a = coverageArea([-180, -85, 180, 85], 1.8);
     const buckets = Array.from(coverageAges(a, NOW, [])).map(ageBucket);
-    expect(buckets.filter((b) => b === 0).length).toBeGreaterThan(100);
-    expect(buckets.filter((b) => b === FOG_BUCKET).length).toBeGreaterThan(100);
+    expect(buckets.filter((b) => b === 0).length).toBeGreaterThan(30);
+    expect(buckets.filter((b) => b === FOG_BUCKET).length).toBeGreaterThan(30);
   });
 });
 
 describe('coverageToGeoJSON', () => {
-  it('칸마다 사각 폴리곤 하나, bucket 속성', () => {
-    const a = { level: 4, x0: 2, x1: 3, y0: 5, y1: 5 };
-    const fc = coverageToGeoJSON(a, new Float64Array([2, Infinity]));
-    expect(fc.features).toHaveLength(2);
-    expect(fc.features[0].properties).toEqual({ bucket: 0 });
-    expect(fc.features[1].properties).toEqual({ bucket: FOG_BUCKET });
+  it('본 칸만 사각 폴리곤 하나, bucket 속성 (일주일 넘게 못 본 칸은 뺀다)', () => {
+    const a = { level: 4, x0: 2, x1: 4, y0: 5, y1: 5 };
+    const fc = coverageToGeoJSON(a, new Float64Array([2, Infinity, 100]));
+    expect(fc.features.map((f) => f.properties)).toEqual([{ bucket: 0 }, { bucket: 3 }]);
     const ring = (fc.features[0].geometry as GeoJSON.Polygon).coordinates[0];
     expect(ring).toHaveLength(5);
     expect(ring[0]).toEqual(ring[4]);
     expect(ring[0][0]).toBeCloseTo(tileXToLng(2, 4), 9);
+  });
+  it('inset 만큼 칸을 안쪽으로 줄여 틈을 낸다', () => {
+    const a = { level: 4, x0: 2, x1: 2, y0: 5, y1: 5 };
+    const ring = (coverageToGeoJSON(a, new Float64Array([1]), 0.1).features[0].geometry as GeoJSON.Polygon).coordinates[0];
+    expect(ring[0][0]).toBeCloseTo(tileXToLng(2.1, 4), 9);
+    expect(ring[1][0]).toBeCloseTo(tileXToLng(2.9, 4), 9);
   });
 });

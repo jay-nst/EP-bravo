@@ -1,7 +1,7 @@
 // src/lib/pulse/coverage.ts
 // 관측 신선도 칸: 칸 가운데 지점을 우리 위성이 마지막으로 찍은 지 몇 시간 지났는가.
-// 위성 궤도는 청사진용 모의 값이다 (태양동기 궤도 4기 + 감시 지점 촬영 띠). 같은 시각이면 같은 결과.
-// 칸은 지도 타일 격자라 화면에서 늘 비슷한 크기(약 11~23px)로 보인다. 지구본 단계만 64×64 로 고정.
+// 위성 궤도는 청사진용 모의 값이다 (극궤도 12기, 폭 40km 띠 + 감시 지점 촬영 띠). 같은 시각이면 같은 결과.
+// 칸은 지도 타일 격자라 화면에서 늘 비슷한 크기(약 45~90px)로 보인다. 지구본 단계는 지구 전체.
 
 export interface CoverageSpot {
   id: string;
@@ -22,23 +22,24 @@ export const AGE_BUCKETS_H = [6, 24, 72, 168] as const;
 export const FOG_BUCKET = AGE_BUCKETS_H.length;
 
 const MAX_CELLS = 16_000;
-/** 이 단계 이하는 지구 전체를 한 번에 계산한다 (64×64 칸) */
+/** 이 단계 이하는 지구 전체를 한 번에 계산한다 (최대 64×64 칸) */
 const WORLD_LEVEL = 6;
 const MERC_MAX_LAT = 85.0511;
 
-const SATS = 4;
+const SATS = 12;
 const INCLINATION = (97.6 * Math.PI) / 180;
 const PERIOD_S = 95 * 60;
 const EARTH_ROT = 7.2921159e-5; // rad/s
-const SWATH_KM = 80;
-const STEP_S = 6; // 6초에 약 42km — 띠 폭(80km)보다 촘촘해야 빈틈이 없다
+const SWATH_KM = 40;
+const STEP_S = 6; // 6초에 약 42km. 궤도가 거의 남북이라 표본 상자를 남북으로 그만큼 늘려 빈틈을 막는다
+const STEP_HALF_KM = 22;
 const WINDOW_H = AGE_BUCKETS_H[AGE_BUCKETS_H.length - 1];
 /** 해가 이 높이 아래면 광학 위성은 찍지 못한다 (태양 천정각 cos) */
 const MIN_SUN_COS = 0.15;
 
-/** 화면 확대 단계 → 칸 단계. 512px 타일 하나를 32×32 로 나눈 크기 (약 16px) */
+/** 화면 확대 단계 → 칸 단계. 512px 타일 하나를 8×8 로 나눈 크기 (약 64px) */
 export function gridLevel(zoom: number): number {
-  return Math.max(3, Math.min(17, Math.round(zoom) + 5));
+  return Math.max(3, Math.min(16, Math.round(zoom) + 3));
 }
 
 export function lngToTileX(lng: number, level: number): number {
@@ -114,13 +115,24 @@ interface Sample {
   lng: number;
   lat: number;
   ageH: number;
-  halfKm: number;
+  /** 상자 반폭(km): 동서, 남북 */
+  halfXKm: number;
+  halfYKm: number;
 }
 
-/** 위성 4기가 지난 7일 동안 낮에 지나간 지점 */
-function orbitSamples(now: number): Sample[] {
-  const out: Sample[] = [];
+/** 궤도 표본은 수십만 개라 객체 대신 배열에 담는다 */
+interface OrbitSamples {
+  lng: Float32Array;
+  lat: Float32Array;
+  ageH: Float32Array;
+  count: number;
+}
+
+/** 위성 12기가 지난 7일 동안 낮에 지나간 지점 */
+function orbitSamples(now: number): OrbitSamples {
   const steps = Math.floor((WINDOW_H * 3600) / STEP_S);
+  const max = steps * SATS;
+  const out: OrbitSamples = { lng: new Float32Array(max), lat: new Float32Array(max), ageH: new Float32Array(max), count: 0 };
   const n = (2 * Math.PI) / PERIOD_S;
   const nowS = now / 1000;
   const decl = sunDeclination(now);
@@ -134,7 +146,10 @@ function orbitSamples(now: number): Sample[] {
       const lngRad = raan - EARTH_ROT * t + Math.atan2(Math.cos(INCLINATION) * Math.sin(u), Math.cos(u));
       const lng = ((((lngRad * 180) / Math.PI + 180) % 360) + 360) % 360 - 180;
       if (sunCos(lng, lat, t, decl) < MIN_SUN_COS) continue;
-      out.push({ lng, lat, ageH: (i * STEP_S) / 3600, halfKm: SWATH_KM / 2 });
+      out.lng[out.count] = lng;
+      out.lat[out.count] = lat;
+      out.ageH[out.count] = (i * STEP_S) / 3600;
+      out.count++;
     }
   }
   return out;
@@ -163,23 +178,23 @@ function taskedSamples(spots: CoverageSpot[]): Sample[] {
       for (let along = -30; along <= 30; along += 3) {
         const xKm = along * ex + st.offsetKm * ny;
         const yKm = along * ny - st.offsetKm * ex;
-        out.push({ lng: sp.lng + xKm / kmLng, lat: sp.lat + yKm / 111.32, ageH: st.ageH, halfKm: 7 });
+        out.push({ lng: sp.lng + xKm / kmLng, lat: sp.lat + yKm / 111.32, ageH: st.ageH, halfXKm: 7, halfYKm: 7 });
       }
     }
   }
   return out;
 }
 
-const sampleCache: { key: number; samples: Sample[] } = { key: -1, samples: [] };
+const sampleCache: { key: number; samples: OrbitSamples | null } = { key: -1, samples: null };
 
 /** 10분 단위로 묶어 궤도 계산을 다시 쓴다 */
-function cachedOrbitSamples(now: number): Sample[] {
+function cachedOrbitSamples(now: number): OrbitSamples {
   const key = Math.floor(now / 600_000);
   if (sampleCache.key !== key) {
     sampleCache.key = key;
     sampleCache.samples = orbitSamples(key * 600_000);
   }
-  return sampleCache.samples;
+  return sampleCache.samples!;
 }
 
 /** 칸마다 마지막 관측 후 지난 시간(시간). 한 번도 못 본 칸은 Infinity */
@@ -190,8 +205,8 @@ export function coverageAges(area: CoverageArea, now: number, spots: CoverageSpo
   const world = nx >= size;
   const ages = new Float64Array(nx * ny).fill(Infinity);
   const mark = (sm: Sample) => {
-    const dLat = sm.halfKm / 111.32;
-    const dLng = sm.halfKm / (111.32 * Math.max(0.05, Math.cos((sm.lat * Math.PI) / 180)));
+    const dLat = sm.halfYKm / 111.32;
+    const dLng = sm.halfXKm / (111.32 * Math.max(0.05, Math.cos((sm.lat * Math.PI) / 180)));
     // 칸 가운데(x+0.5, y+0.5) 가 띠 상자 안에 드는 칸만
     const yA = Math.ceil(latToTileY(sm.lat + dLat, area.level) - 0.5);
     const yB = Math.floor(latToTileY(sm.lat - dLat, area.level) - 0.5);
@@ -213,22 +228,31 @@ export function coverageAges(area: CoverageArea, now: number, spots: CoverageSpo
       }
     }
   };
-  for (const sm of cachedOrbitSamples(now)) mark(sm);
+  const orbit = cachedOrbitSamples(now);
+  const sm: Sample = { lng: 0, lat: 0, ageH: 0, halfXKm: SWATH_KM / 2, halfYKm: STEP_HALF_KM };
+  for (let i = 0; i < orbit.count; i++) {
+    sm.lng = orbit.lng[i];
+    sm.lat = orbit.lat[i];
+    sm.ageH = orbit.ageH[i];
+    mark(sm);
+  }
   for (const sm of taskedSamples(spots)) mark(sm);
   return ages;
 }
 
-/** 칸 폴리곤. bucket 0(6시간 안) ~ 4(일주일 넘게 못 봄) */
-export function coverageToGeoJSON(area: CoverageArea, ages: Float64Array): GeoJSON.FeatureCollection {
+/** 칸 폴리곤. bucket 0(6시간 안) ~ 3(일주일 안). 일주일 넘게 못 본 칸은 넣지 않는다.
+ *  inset 은 칸 한 변 대비 사방으로 줄이는 비율 (칸 사이 틈) */
+export function coverageToGeoJSON(area: CoverageArea, ages: Float64Array, inset = 0): GeoJSON.FeatureCollection {
   const nx = area.x1 - area.x0 + 1;
   const features: GeoJSON.Feature[] = [];
   for (let y = area.y0; y <= area.y1; y++) {
-    const n = tileYToLat(y, area.level);
-    const s = tileYToLat(y + 1, area.level);
+    const n = tileYToLat(y + inset, area.level);
+    const s = tileYToLat(y + 1 - inset, area.level);
     for (let x = area.x0; x <= area.x1; x++) {
-      const w = tileXToLng(x, area.level);
-      const e = tileXToLng(x + 1, area.level);
+      const w = tileXToLng(x + inset, area.level);
+      const e = tileXToLng(x + 1 - inset, area.level);
       const age = ages[(y - area.y0) * nx + (x - area.x0)];
+      if (ageBucket(age) === FOG_BUCKET) continue;
       features.push({
         type: 'Feature',
         properties: { bucket: ageBucket(age) },
